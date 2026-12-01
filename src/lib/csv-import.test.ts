@@ -82,6 +82,11 @@ describe('correspondance', () => {
     expect(m.emails).toEqual(['Email'])
   })
 
+  it('détecte la colonne fuseau horaire', () => {
+    expect(detectMapping(['Fuseau horaire']).fields.timezone).toBe('Fuseau horaire')
+    expect(detectMapping(['Timezone']).fields.timezone).toBe('Timezone')
+  })
+
   it('détecte la colonne priorité', () => {
     expect(detectMapping(['Priorité']).fields.priority).toBe('Priorité')
     expect(detectMapping(['Priority']).fields.priority).toBe('Priority')

@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { FormSelect } from '@/components/FormSelect'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useDirectory } from '@/features/directory/DirectoryProvider'
@@ -13,6 +14,7 @@ import {
   ACCOUNT_FIELDS,
   CONTACT_FIELDS,
   FIELD_LABELS,
+  IMPORT_FIELD_HELP,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
   detectMapping,
@@ -82,6 +84,42 @@ export function ImportExportPage() {
 /* ------------------------------------------------------------------ IMPORT */
 
 type Step = 'file' | 'mapping' | 'preview' | 'done'
+
+/** Tableau d'aide : un champ par ligne, avec les en-têtes reconnus et ses règles. */
+function FieldHelpTable({ title, fields }: { title: string; fields: (MappingField | 'phones' | 'emails')[] }) {
+  return (
+    <div className="space-y-1.5">
+      <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</h3>
+      <div className="rounded-md border">
+        <Table className="table-fixed">
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-[30%] sm:w-36">Champ</TableHead>
+              <TableHead>Règles et en-têtes reconnus</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {fields.map((field) => {
+              const help = IMPORT_FIELD_HELP[field]
+              return (
+                <TableRow key={field}>
+                  <TableCell className="whitespace-normal align-top font-medium">
+                    {help.name}
+                    {help.required && <span className="text-destructive"> *</span>}
+                  </TableCell>
+                  <TableCell className="whitespace-normal align-top text-muted-foreground">
+                    {help.rules}
+                    <span className="mt-1 block text-xs">En-têtes : {help.headers}</span>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  )
+}
 
 function ImportPanel() {
   const { user } = useAuth()
@@ -209,7 +247,7 @@ function ImportPanel() {
       <div className="space-y-6">
         <div className="space-y-3 rounded-md border border-dashed border-border p-8 text-center">
           <p className="text-sm text-muted-foreground">
-            Fichier CSV avec en-têtes (séparateur virgule ou point-virgule). 5 Mo et {MAX_IMPORT_ROWS} lignes maximum.
+            Fichier CSV avec en-têtes (séparateur virgule, point-virgule ou tabulation). 5 Mo et {MAX_IMPORT_ROWS} lignes maximum.
           </p>
           <input
             type="file"
@@ -220,39 +258,24 @@ function ImportPanel() {
           />
         </div>
 
-        <div className="max-w-3xl space-y-3">
+        <div className="max-w-3xl space-y-3 xl:max-w-none">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-sm font-medium">Format attendu</h2>
             <Button variant="outline" size="sm" onClick={downloadTemplate}>
               Télécharger un exemple de fichier
             </Button>
           </div>
-          <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
-            <li>
-              <span className="text-foreground">Prénom</span> et <span className="text-foreground">Nom</span> : obligatoires,
-              chacun dans sa colonne.
-            </li>
-            <li>
-              <span className="text-foreground">Téléphone</span> (et Mobile) : un numéro par cellule, ou plusieurs séparés par
-              « : », « ; » ou « , ». Indicatif de préférence (+261…).
-            </li>
-            <li>
-              <span className="text-foreground">Email</span> : un ou plusieurs emails séparés par « ; » ou un espace.
-            </li>
-            <li>
-              <span className="text-foreground">Entreprise</span> et ses champs (site, industrie, headcount, pays, ville) :
-              créent le compte. Un compte existant n'est pas modifié.
-            </li>
-            <li>
-              <span className="text-foreground">Statut</span> : Cold, En cours, Qualifié, Disqualifié ou Ne plus contacter.
-              Sinon « Cold » est appliqué.
-            </li>
-            <li>
-              <span className="text-foreground">Headcount</span> : une plage de texte, par exemple « 11-50 ».
-            </li>
+          {/* Grand écran : contact et entreprise côte à côte */}
+          <div className="grid items-start gap-4 xl:grid-cols-2">
+          <FieldHelpTable title="Contact" fields={['firstName', 'lastName', 'fullName', 'phones', 'emails', ...CONTACT_FIELDS.filter((f) => !['fullName', 'firstName', 'lastName'].includes(f))]} />
+          <FieldHelpTable title="Entreprise (compte)" fields={[...ACCOUNT_FIELDS]} />
+          </div>
+          <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+            <li>Une ligne dont un email ou un téléphone existe déjà (dans l’application ou plus haut dans le fichier) est ignorée comme doublon.</li>
+            <li>Une colonne absente ou vide n’empêche pas l’import : le champ reste vide ou prend sa valeur par défaut.</li>
           </ul>
           <p className="text-xs text-muted-foreground">
-            Les colonnes sont reconnues automatiquement à partir de leurs en-têtes. Vous pouvez corriger la correspondance avant l'import.
+            Les colonnes sont reconnues automatiquement à partir de leurs en-têtes. Vous pouvez corriger la correspondance avant l'import. * : obligatoire.
           </p>
         </div>
       </div>

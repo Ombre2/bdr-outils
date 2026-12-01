@@ -61,6 +61,131 @@ export const FIELD_LABELS: Record<MappingField | 'phones' | 'emails', string> = 
   emails: 'Emails (une ou plusieurs colonnes)',
 }
 
+/** Aide affichée sous « Format attendu » : en-têtes reconnus automatiquement et règles de chaque champ. */
+export interface FieldHelp {
+  name: string
+  headers: string // en-têtes reconnus (pas de différence entre majuscules, accents, espaces, _ et -)
+  rules: string
+  required?: boolean
+}
+
+export const IMPORT_FIELD_HELP: Record<MappingField | 'phones' | 'emails', FieldHelp> = {
+  fullName: {
+    name: 'Nom complet',
+    headers: 'Nom complet, Nom prénom, Name, Full name',
+    rules: 'À la place de Prénom + Nom. Le premier mot devient le prénom, le reste le nom. Un seul mot : ligne rejetée.',
+  },
+  firstName: {
+    name: 'Prénom',
+    headers: 'Prénom, First name, Given name',
+    rules: 'Obligatoire (sauf si une colonne Nom complet est utilisée). 80 caractères maximum.',
+    required: true,
+  },
+  lastName: {
+    name: 'Nom',
+    headers: 'Nom, Last name, Family name, Surname',
+    rules: 'Obligatoire (sauf si une colonne Nom complet est utilisée). 80 caractères maximum.',
+    required: true,
+  },
+  phones: {
+    name: 'Téléphones',
+    headers: 'Toute colonne contenant Téléphone, Tel, Phone, Mobile, Portable ou GSM',
+    rules:
+      'Obligatoire : au moins un numéro valide, sinon la ligne est rejetée. Plusieurs numéros par cellule possibles, séparés par « : », « ; », « , » ou « / ». ' +
+      'Sans indicatif (+261…), le pays de la personne, sinon le pays par défaut, est utilisé. 5 numéros maximum, le premier devient le principal. ' +
+      'Type : Mobile si l’en-tête contient Mobile, Portable ou GSM ; Bureau s’il contient Bureau ou Pro ; sinon Standard.',
+    required: true,
+  },
+  emails: {
+    name: 'Emails',
+    headers: 'Email, E-mail, Mail, Courriel, Email 2…',
+    rules:
+      'Plusieurs par cellule possibles, séparés par « ; », « , » ou un espace. Un email au mauvais format est ignoré. Enregistrés en minuscules. 5 maximum, le premier devient le principal.',
+  },
+  title: {
+    name: 'Poste',
+    headers: 'Poste, Titre, Fonction, Title, Job title',
+    rules: '120 caractères maximum.',
+  },
+  linkedinUrl: {
+    name: 'Profil LinkedIn',
+    headers: 'LinkedIn, Profil LinkedIn, LinkedIn URL, LinkedIn profile, Profile URL',
+    rules: 'Adresse linkedin.com uniquement (« linkedin.com/in/… » accepté). Une autre adresse est ignorée.',
+  },
+  status: {
+    name: 'Statut',
+    headers: 'Statut, Status',
+    rules: `${CONTACT_STATUSES.join(', ')} (majuscules et accents tolérés). Vide ou inconnu : Cold.`,
+  },
+  priority: {
+    name: 'Priorité',
+    headers: 'Priorité, Priority, Prio',
+    rules: `P0 (haute), P1 (moyenne) ou P2 (normale). « p1 » ou « 1 » sont acceptés. Vide ou inconnu : ${DEFAULT_PRIORITY}.`,
+  },
+  source: {
+    name: 'Source',
+    headers: 'Source, Agent, Favorite agent',
+    rules: 'Origine du contact (ex. Salon 2026). Ne se modifie plus après l’import. 120 caractères maximum.',
+  },
+  country: {
+    name: 'Pays (personne)',
+    headers: 'Pays, Pays personne, Country',
+    rules:
+      'Nom en français (Madagascar) ou code à 2 lettres (MG). Fixe le fuseau horaire du contact et sert à lire les numéros sans indicatif. Non reconnu : laissé vide.',
+  },
+  city: {
+    name: 'Ville (personne)',
+    headers: 'Ville, Ville personne, City',
+    rules: '80 caractères maximum.',
+  },
+  timezone: {
+    name: 'Fuseau horaire',
+    headers: 'Fuseau, Fuseau horaire, Timezone, Time zone',
+    rules: 'Format international, ex. Indian/Antananarivo ou Europe/Paris. Vide ou inconnu : fuseau du pays de la personne.',
+  },
+  description: {
+    name: 'Description (personne)',
+    headers: 'Description, Description contact, Notes, Commentaire',
+    rules: 'Note libre sur la personne. 2000 caractères maximum.',
+  },
+  accountName: {
+    name: 'Entreprise',
+    headers: 'Entreprise, Société, Compte, Company, Organisation',
+    rules:
+      'Crée le compte s’il n’existe pas encore (même nom, sans tenir compte des majuscules et accents). Un compte existant est rattaché au contact, sans être modifié. Vide : contact sans compte.',
+  },
+  website: {
+    name: 'Site web',
+    headers: 'Site web, Site, Website, URL',
+    rules: '« acme.com » est accepté (https ajouté). Une adresse invalide est ignorée.',
+  },
+  industry: {
+    name: 'Industrie',
+    headers: 'Industrie, Secteur, Industry',
+    rules: 'Texte libre, 100 caractères maximum.',
+  },
+  headcount: {
+    name: 'Headcount',
+    headers: 'Headcount, Effectif, Taille, Employees',
+    rules: 'Plage en texte, ex. « 11-50 ». 40 caractères maximum.',
+  },
+  accountCountry: {
+    name: 'Pays (entreprise)',
+    headers: 'Pays entreprise, Company country',
+    rules: 'Nom en français ou code à 2 lettres. Vide : le pays de la personne est repris. Non reconnu : laissé vide.',
+  },
+  accountCity: {
+    name: 'Ville (entreprise)',
+    headers: 'Ville entreprise, Company city',
+    rules: '80 caractères maximum.',
+  },
+  accountDescription: {
+    name: 'Description (entreprise)',
+    headers: 'Description entreprise, Description compte, Company description',
+    rules: 'Note libre sur l’entreprise. 2000 caractères maximum.',
+  },
+}
+
 /** Correspondance : champs de l'application et colonnes du fichier. */
 export interface Mapping {
   fields: Partial<Record<MappingField, string>> // champ de l'app -> en-tête du CSV
@@ -102,6 +227,7 @@ const HEADER_RULES: { target: MappingField; re: RegExp }[] = [
   // « Pays » et « Ville » de la personne : pilotent le fuseau horaire du contact
   { target: 'country', re: /^(country|pays|pays personne)$/ },
   { target: 'city', re: /^(city|ville|ville personne)$/ },
+  { target: 'timezone', re: /^(fuseau|fuseau horaire|timezone|time zone)$/ },
   { target: 'accountCountry', re: /^(pays entreprise|company country)$/ },
   { target: 'accountCity', re: /^(ville entreprise|company city)$/ },
   { target: 'description', re: /^(description( contact| personne)?|contact description|notes?|commentaire)$/ },
