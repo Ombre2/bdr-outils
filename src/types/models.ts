@@ -6,6 +6,22 @@ export type ContactStatus = (typeof CONTACT_STATUSES)[number]
 // Statuts qui demandent un motif (texte) à chaque changement
 export const STATUSES_REQUIRING_REASON: readonly ContactStatus[] = ['Disqualifié', 'Ne plus contacter']
 
+// Priorité du contact : P0 la plus haute. P2 par défaut (et pour les contacts créés avant ce champ).
+export const CONTACT_PRIORITIES = ['P0', 'P1', 'P2'] as const
+export type ContactPriority = (typeof CONTACT_PRIORITIES)[number]
+export const DEFAULT_PRIORITY: ContactPriority = 'P2'
+
+export const PRIORITY_LABELS: Record<ContactPriority, string> = {
+  P0: 'P0 · haute',
+  P1: 'P1 · moyenne',
+  P2: 'P2 · normale',
+}
+
+/** Priorité d'un contact, P2 si absente (contacts antérieurs au champ). */
+export function contactPriority(contact: { priority?: ContactPriority | null }): ContactPriority {
+  return contact.priority ?? DEFAULT_PRIORITY
+}
+
 export const PHONE_LABELS =['Mobile', 'Bureau', 'Standard', 'Direct', 'Autre'] as const
 export type PhoneLabel = (typeof PHONE_LABELS)[number]
 
@@ -76,6 +92,7 @@ export interface Contact {
   description: string | null
   source: string | null
   status: ContactStatus
+  priority?: ContactPriority // absente sur les anciens contacts : lire avec contactPriority()
   cadenceId?: string | null // cadence en cours
   cadenceStartedAt?: Timestamp | null
   cadenceStep?: number // nombre d'étapes faites

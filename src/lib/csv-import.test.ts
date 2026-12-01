@@ -6,6 +6,7 @@ import {
   isMappingValid,
   mappingWarnings,
   mergeAccounts,
+  parsePriority,
   planImport,
   splitFullName,
   type Mapping,
@@ -19,6 +20,7 @@ const mapping: Mapping = {
     firstName: 'Prénom',
     lastName: 'Nom',
     status: 'Statut',
+    priority: 'Priorité',
     source: 'Source',
     country: 'Pays',
     accountName: 'Entreprise',
@@ -78,6 +80,11 @@ describe('correspondance', () => {
     expect(m.fields.accountCountry).toBe('Pays entreprise')
     expect(m.phones).toEqual(['Téléphone', 'Mobile'])
     expect(m.emails).toEqual(['Email'])
+  })
+
+  it('détecte la colonne priorité', () => {
+    expect(detectMapping(['Priorité']).fields.priority).toBe('Priorité')
+    expect(detectMapping(['Priority']).fields.priority).toBe('Priority')
   })
 
   it('distingue la description du contact de celle de l\'entreprise', () => {
@@ -211,6 +218,29 @@ describe('planImport : contact', () => {
     const [row] = planImport([{ ...base, Source: 'Salon 2026', Téléphone: '+2250700000005' }], opts)
     expect(row.contact?.source).toBe('Salon 2026')
   })
+
+  it('priorité : P2 par défaut, valeur lue sinon, avertissement si inconnue', () => {
+    const [none] = planImport([{ ...base, Téléphone: '+2250700000080' }], opts)
+    expect(none.contact?.priority).toBe('P2')
+    const [p0] = planImport([{ ...base, Priorité: 'p0', Téléphone: '+2250700000081' }], opts)
+    expect(p0.contact?.priority).toBe('P0')
+    const [bad] = planImport([{ ...base, Priorité: 'urgent', Téléphone: '+2250700000082' }], opts)
+    expect(bad.contact?.priority).toBe('P2')
+    expect(bad.messages.join(' ')).toContain('Priorité « urgent » inconnue')
+  })
+})
+
+describe('parsePriority', () => {
+  it('accepte P0, p1, « P 2 » et 1', () => {
+    expect(parsePriority('P0')).toBe('P0')
+    expect(parsePriority('p1')).toBe('P1')
+    expect(parsePriority('P 2')).toBe('P2')
+    expect(parsePriority('1')).toBe('P1')
+  })
+  it('refuse le reste', () => {
+    expect(parsePriority('P3')).toBeNull()
+    expect(parsePriority('haute')).toBeNull()
+  })
 })
 
 describe('planImport : plusieurs numéros et emails dans une cellule', () => {
@@ -303,11 +333,12 @@ describe('modèle d\'import', () => {
     const templateMapping = detectMapping(parsed.meta.fields ?? [])
     const plan = planImport(parsed.data, { ...opts, mapping: templateMapping })
     expect(plan).toHaveLength(3)
-    expect(plan.every((r) => r.status !== 'error')).toBe(true)
+    expect(plan.every((r) => r.status !== 'error' && r.status !== 'duplicate')).toBe(true)
     expect(plan[0].contact?.emails).toEqual(['awa.kone@exemple.com', 'awa.perso@exemple.com'])
     expect(plan[0].contact?.phones).toHaveLength(2)
     expect(plan[0].contact?.description).toBe('Rencontrée au salon, intéressée par une démo')
     expect(plan[0].contact?.account?.description).toBe('Éditeur de logiciels RH')
+    expect(plan.map((r) => r.contact?.priority)).toEqual(['P0', 'P1', 'P2'])
   })
 })
 

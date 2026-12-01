@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { FormSelect } from '@/components/FormSelect'
 import { useDirectory } from '@/features/directory/DirectoryProvider'
 import { COUNTRIES, allTimezones, countryByCode } from '@/lib/geo'
-import { MAX_PHONES_PER_CONTACT, PHONE_LABELS, CONTACT_STATUSES, STATUSES_REQUIRING_REASON, type Contact, type ContactEmail, type Phone } from '@/types/models'
+import { MAX_PHONES_PER_CONTACT, PHONE_LABELS, CONTACT_PRIORITIES, CONTACT_STATUSES, DEFAULT_PRIORITY, PRIORITY_LABELS, STATUSES_REQUIRING_REASON, contactPriority, type Contact, type ContactEmail, type Phone } from '@/types/models'
 import { contactFormSchema, type ContactFormValues } from '@/lib/schemas'
 import { splitCell } from '@/lib/csv-import'
 import { safeLinkedinUrl } from '@/lib/text'
@@ -34,6 +34,7 @@ const EMPTY: ContactFormValues = {
   source: '',
   accountId: '',
   status: 'Cold',
+  priority: DEFAULT_PRIORITY,
   country: '',
   city: '',
   timezone: '',
@@ -51,6 +52,7 @@ function fromContact(c: Contact, phones: Phone[], emails: ContactEmail[]): Conta
     source: c.source ?? '',
     accountId: c.accountId ?? '',
     status: c.status,
+    priority: contactPriority(c),
     country: c.country ?? '',
     city: c.city ?? '',
     timezone: c.timezone ?? '',
@@ -171,6 +173,7 @@ export function ContactDialog({ open, onOpenChange, ownerId, contact, defaultAcc
       accountId: data.accountId || null,
       accountName: accountById(data.accountId || null)?.name ?? null,
       status: data.status,
+      priority: data.priority,
       country: data.country || null,
       city: data.city,
       timezone: data.timezone || null,
@@ -246,6 +249,14 @@ export function ContactDialog({ open, onOpenChange, ownerId, contact, defaultAcc
               onValueChange={(v) => set('status', v as ContactFormValues['status'])}
               options={CONTACT_STATUSES.map((s) => ({ value: s, label: s }))}
               ariaLabel="Statut"
+            />
+          </Field>
+          <Field label="Priorité">
+            <FormSelect
+              value={values.priority}
+              onValueChange={(v) => set('priority', v as ContactFormValues['priority'])}
+              options={CONTACT_PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))}
+              ariaLabel="Priorité"
             />
           </Field>
           {contact && values.status !== contact.status && (

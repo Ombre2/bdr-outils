@@ -154,7 +154,7 @@ service cloud.firestore {
           'ownerId', 'accountId', 'accountName', 'firstName', 'lastName', 'title',
           'email', 'linkedinUrl', 'description', 'source', 'status', 'country', 'city', 'timezone',
           'nextReminderAt', 'lastCallAt', 'statusChangedAt', 'createdAt', 'updatedAt',
-          'cadenceId', 'cadenceStartedAt', 'cadenceStep'])
+          'cadenceId', 'cadenceStartedAt', 'cadenceStep', 'priority'])
         && isString(request.resource.data.firstName, 1, 80)
         && isString(request.resource.data.lastName, 1, 80)
         && isOptionalString(request.resource.data.title, 120)
@@ -173,6 +173,8 @@ service cloud.firestore {
         && isOptionalTimestamp(request.resource.data.get('cadenceStartedAt', null))
         && isOptionalCadenceStep(request.resource.data.get('cadenceStep', 0))
         && isOptionalString(request.resource.data.get('cadenceId', null), 40)
+        // Priorité : absente sur les anciens contacts (= P2)
+        && request.resource.data.get('priority', 'P2') in ['P0', 'P1', 'P2']
         && request.resource.data.statusChangedAt == request.time
         && isCreatedAndUpdatedNow(request.resource.data);
 
@@ -183,7 +185,7 @@ service cloud.firestore {
           'ownerId', 'accountId', 'accountName', 'firstName', 'lastName', 'title',
           'email', 'linkedinUrl', 'description', 'source', 'status', 'country', 'city', 'timezone',
           'nextReminderAt', 'lastCallAt', 'statusChangedAt', 'createdAt', 'updatedAt',
-          'cadenceId', 'cadenceStartedAt', 'cadenceStep'])
+          'cadenceId', 'cadenceStartedAt', 'cadenceStep', 'priority'])
         && isString(request.resource.data.firstName, 1, 80)
         && isString(request.resource.data.lastName, 1, 80)
         && isOptionalString(request.resource.data.title, 120)
@@ -201,6 +203,8 @@ service cloud.firestore {
         && isOptionalTimestamp(request.resource.data.get('cadenceStartedAt', null))
         && isOptionalCadenceStep(request.resource.data.get('cadenceStep', 0))
         && isOptionalString(request.resource.data.get('cadenceId', null), 40)
+        // Priorité : absente sur les anciens contacts (= P2)
+        && request.resource.data.get('priority', 'P2') in ['P0', 'P1', 'P2']
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
         // statusChangedAt ne change que si le statut change

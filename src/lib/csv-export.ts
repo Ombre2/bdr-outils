@@ -2,7 +2,7 @@ import Papa from 'papaparse'
 import { neutralizeFormula } from '@/lib/text'
 import { formatDateTime } from '@/lib/time'
 import { formatPhone } from '@/lib/phone'
-import { outcomeLabel, type Account, type Call, type Contact, type Phone } from '@/types/models'
+import { contactPriority, outcomeLabel, type Account, type Call, type Contact, type Phone } from '@/types/models'
 
 type Cell = string | number | null | undefined
 
@@ -54,6 +54,7 @@ export const IMPORT_TEMPLATE_HEADERS = [
   'Ville entreprise',
   'Source',
   'Statut',
+  'Priorité',
   'Pays',
   'Ville',
   'Description contact',
@@ -63,17 +64,17 @@ export const IMPORT_TEMPLATE_HEADERS = [
 const IMPORT_TEMPLATE_ROWS: Cell[][] = [
   [
     'Awa', 'Koné', 'DRH', 'awa.kone@exemple.com ; awa.perso@exemple.com', '+261 34 12 345 67 : +261 32 52 82 013', '',
-    'Acme Exemple', 'https://acme-exemple.com', 'Logiciel', '11-50', 'Madagascar', 'Antananarivo', 'Salon 2026', 'Cold', 'Madagascar', 'Antananarivo',
+    'Acme Exemple', 'https://acme-exemple.com', 'Logiciel', '11-50', 'Madagascar', 'Antananarivo', 'Salon 2026', 'Cold', 'P0', 'Madagascar', 'Antananarivo',
     'Rencontrée au salon, intéressée par une démo', 'Éditeur de logiciels RH',
   ],
   [
-    'Jean', 'Rakoto', 'Directeur achats', 'jean.rakoto@beta-exemple.mg', '034 12 345 67', '',
-    'Beta Exemple', 'beta-exemple.mg', 'Distribution', '201-500', 'Madagascar', 'Antananarivo', '', 'En cours', 'Madagascar', 'Antananarivo',
+    'Jean', 'Rakoto', 'Directeur achats', 'jean.rakoto@beta-exemple.mg', '034 22 345 67', '',
+    'Beta Exemple', 'beta-exemple.mg', 'Distribution', '201-500', 'Madagascar', 'Antananarivo', '', 'En cours', 'P1', 'Madagascar', 'Antananarivo',
     'Rappeler après le budget', 'Distributeur régional',
   ],
   [
-    'Sara', 'Diop', '', 'sara.diop@gamma-exemple.sn', '', '+261 32 52 82 013',
-    'Gamma Exemple', '', '', '', 'Madagascar', '', 'Liste LinkedIn', 'Qualifié', 'Sénégal', 'Dakar',
+    'Sara', 'Diop', '', 'sara.diop@gamma-exemple.sn', '', '+261 32 52 82 014',
+    'Gamma Exemple', '', '', '', 'Madagascar', '', 'Liste LinkedIn', 'Qualifié', '', 'Sénégal', 'Dakar',
     '', '',
   ],
 ]
@@ -155,6 +156,7 @@ export function contactsCsv(contacts: Contact[], lookups: ContactsCsvLookups): s
     'Téléphone principal',
     'Autres téléphones',
     'Statut',
+    'Priorité',
     'Source',
     'Pays',
     'Ville',
@@ -200,6 +202,7 @@ export function contactsCsv(contacts: Contact[], lookups: ContactsCsvLookups): s
       primary ? phoneCell(primary.number) : '',
       others.join(' ; '),
       c.status,
+      contactPriority(c),
       c.source,
       c.country,
       c.city,

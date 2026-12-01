@@ -20,7 +20,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { useStoredSort } from '@/components/useStoredSort'
 import { toast } from 'sonner'
 import { safeLinkedinUrl } from '@/lib/text'
-import type { Contact } from '@/types/models'
+import { contactPriority, type Contact } from '@/types/models'
+import { PriorityBadge } from '@/components/PriorityBadge'
 
 export function TodayPage() {
   const { user } = useAuth()
@@ -390,6 +391,8 @@ export function TodayPage() {
                       <Badge variant="outline" className="px-1.5 py-0 text-[11px] font-normal">
                         {c.status}
                       </Badge>
+                      {/* P2 est la valeur par défaut : seules P0 et P1 sont signalées ici */}
+                      {contactPriority(c) !== 'P2' && <PriorityBadge priority={contactPriority(c)} className="px-1.5 py-0 text-[11px]" />}
                     </div>
                     {/* Compte mis en avant (icône + texte foncé), poste en gris */}
                     <p className="text-xs text-muted-foreground">

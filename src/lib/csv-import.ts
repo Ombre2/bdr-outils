@@ -1,4 +1,4 @@
-import { CONTACT_STATUSES, type ContactStatus, type PhoneLabel } from '@/types/models'
+import { CONTACT_STATUSES, DEFAULT_PRIORITY, type ContactPriority, type ContactStatus, type PhoneLabel } from '@/types/models'
 import { allTimezones, COUNTRIES, countryByCode } from '@/lib/geo'
 import { parsePhone } from '@/lib/phone'
 import { cleanText, normalizeText, safeHttpsUrl, safeLinkedinUrl } from '@/lib/text'
@@ -14,6 +14,7 @@ export const CONTACT_FIELDS = [
   'title',
   'linkedinUrl',
   'status',
+  'priority',
   'source',
   'country',
   'city',
@@ -43,6 +44,7 @@ export const FIELD_LABELS: Record<MappingField | 'phones' | 'emails', string> = 
   title: 'Poste',
   linkedinUrl: 'Profil LinkedIn',
   status: 'Statut',
+  priority: 'Priorité (P0, P1, P2)',
   source: 'Source',
   country: 'Pays (personne)',
   city: 'Ville (personne)',
@@ -91,6 +93,7 @@ const HEADER_RULES: { target: MappingField; re: RegExp }[] = [
   { target: 'title', re: /^(title|poste|titre|job title|fonction)$/ },
   { target: 'linkedinUrl', re: /^(linkedin|linkedin profile|linkedin url|profil linkedin|profile url)$/ },
   { target: 'status', re: /^(status|statut)$/ },
+  { target: 'priority', re: /^(priority|priorite|prio)$/ },
   { target: 'source', re: /^(source|favorite agent|agent)$/ },
   { target: 'accountName', re: /^(company|entreprise|societe|organisation|organization|compte)$/ },
   { target: 'website', re: /^(website|site|site web|url)$/ },
@@ -109,6 +112,12 @@ const HEADER_RULES: { target: MappingField; re: RegExp }[] = [
 ]
 const EMAIL_HEADER = /^(e ?mail|mail|courriel)( ?\d+)?$/
 const PHONE_HEADER = /(phone|tel|telephone|mobile|portable|gsm)/
+
+/** Priorité saisie librement : « P0 », « p 1 », « 2 »… null si inconnue. */
+export function parsePriority(raw: string): ContactPriority | null {
+  const match = /^p?\s*([012])$/.exec(normalizeText(raw).trim())
+  return match ? (`P${match[1]}` as ContactPriority) : null
+}
 
 function headerKey(header: string): string {
   return normalizeText(header).replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -207,6 +216,7 @@ export interface PlannedContact {
   description: string | null
   source: string | null
   status: ContactStatus
+  priority: ContactPriority
   country: string | null
   city: string | null
   timezone: string | null
@@ -337,6 +347,15 @@ export function planImport(rows: Record<string, string>[], options: PlanOptions)
       else messages.push(`Statut « ${rawStatus} » inconnu : « Cold » appliqué.`)
     }
 
+    // Priorité : « P0 », « p1 », « 1 »… sinon P2
+    let priority: ContactPriority = DEFAULT_PRIORITY
+    const rawPriority = get('priority').trim()
+    if (rawPriority) {
+      const matched = parsePriority(rawPriority)
+      if (matched) priority = matched
+      else messages.push(`Priorité « ${rawPriority} » inconnue : « ${DEFAULT_PRIORITY} » appliquée.`)
+    }
+
     // Fuseau : liste IANA, sinon fuseau du pays
     let timezone: string | null = null
     const rawTz = get('timezone').trim()
@@ -398,6 +417,7 @@ export function planImport(rows: Record<string, string>[], options: PlanOptions)
       description: cleanText(get('description'), 2000),
       source: cleanText(get('source'), 120),
       status,
+      priority,
       country,
       city: cleanText(get('city'), 80),
       timezone,

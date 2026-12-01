@@ -539,6 +539,53 @@ describe('Profil LinkedIn sur le contact', () => {
   })
 })
 
+describe('Priorité du contact', () => {
+  const contactWith = (extra: Record<string, unknown>) => ({
+    ownerId: BDR_A.uid,
+    accountId: null,
+    accountName: null,
+    firstName: 'Awa',
+    lastName: 'Koné',
+    title: null,
+    email: null,
+    description: null,
+    status: 'Cold',
+    country: null,
+    city: null,
+    timezone: null,
+    nextReminderAt: null,
+    lastCallAt: null,
+    statusChangedAt: serverTimestamp(),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    ...extra,
+  })
+
+  it('accepte P0, P1 et P2, et un contact sans priorité', async () => {
+    await assertSucceeds(setDoc(doc(ctxFor(BDR_A), 'contacts', 'pr0'), contactWith({ priority: 'P0' })))
+    await assertSucceeds(setDoc(doc(ctxFor(BDR_A), 'contacts', 'pr1'), contactWith({ priority: 'P1' })))
+    await assertSucceeds(setDoc(doc(ctxFor(BDR_A), 'contacts', 'pr2'), contactWith({ priority: 'P2' })))
+    await assertSucceeds(setDoc(doc(ctxFor(BDR_A), 'contacts', 'pr3'), contactWith({})))
+  })
+
+  it('refuse une priorité inconnue', async () => {
+    await assertFails(setDoc(doc(ctxFor(BDR_A), 'contacts', 'pr4'), contactWith({ priority: 'P3' })))
+    await assertFails(setDoc(doc(ctxFor(BDR_A), 'contacts', 'pr5'), contactWith({ priority: 0 })))
+  })
+
+  it('change la priorité d’un contact existant, sans accepter une valeur inconnue', async () => {
+    const db = ctxFor(BDR_A)
+    await assertSucceeds(setDoc(doc(db, 'contacts', 'pr6'), contactWith({})))
+    await assertSucceeds(updateDoc(doc(db, 'contacts', 'pr6'), { priority: 'P0', updatedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(db, 'contacts', 'pr6'), { priority: 'urgent', updatedAt: serverTimestamp() }))
+  })
+
+  it('un autre BDR ne peut pas changer la priorité', async () => {
+    await assertSucceeds(setDoc(doc(ctxFor(BDR_A), 'contacts', 'pr7'), contactWith({})))
+    await assertFails(updateDoc(doc(ctxFor(BDR_B), 'contacts', 'pr7'), { priority: 'P0', updatedAt: serverTimestamp() }))
+  })
+})
+
 describe('Import en lots : contact puis numéros dans un second lot', () => {
   it('accepte le lot de numéros après le lot de contacts (même séquence que l\'import)', async () => {
     const db = ctxFor(BDR_A)

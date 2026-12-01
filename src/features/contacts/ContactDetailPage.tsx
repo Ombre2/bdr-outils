@@ -23,8 +23,9 @@ import { isNewContact } from '@/lib/new-contact'
 import { formatDateTime } from '@/lib/time'
 import { callHref, formatPhone } from '@/lib/phone'
 import { safeLinkedinUrl } from '@/lib/text'
-import { CONTACT_STATUSES, PHONE_LABELS, STATUSES_REQUIRING_REASON, type ContactStatus, type StatusChange } from '@/types/models'
-import { completeCadenceStep, deleteContact, setContactCadence, setContactReminders, setContactStatus, setPrimaryPhone } from '@/services/contacts.repo'
+import { CONTACT_PRIORITIES, CONTACT_STATUSES, PHONE_LABELS, PRIORITY_LABELS, STATUSES_REQUIRING_REASON, contactPriority, type ContactPriority, type ContactStatus, type StatusChange } from '@/types/models'
+import { PriorityBadge } from '@/components/PriorityBadge'
+import { completeCadenceStep, deleteContact, setContactCadence, setContactPriority, setContactReminders, setContactStatus, setPrimaryPhone } from '@/services/contacts.repo'
 import { listStatusChanges } from '@/services/status-history.repo'
 import { deleteActivity, listActivities } from '@/services/activities.repo'
 import type { Activity } from '@/types/models'
@@ -47,6 +48,7 @@ export function ContactDetailView({ id, embedded = false, onDeleted }: ContactDe
   const [logging, setLogging] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [pendingStatus, setPendingStatus] = useState<ContactStatus | null>(null)
+  const [savingPriority, setSavingPriority] = useState(false)
   const [history, setHistory] = useState<StatusChange[]>([])
   const [updatingPhone, setUpdatingPhone] = useState<string | null>(null)
   const [activities, setActivities] = useState<Activity[]>([])
@@ -133,6 +135,18 @@ export function ContactDetailView({ id, embedded = false, onDeleted }: ContactDe
       await refresh()
     } catch (error) {
       toast.error(error instanceof Error && error.message.startsWith('Indiquez') ? error.message : 'Mise à jour du statut impossible. Réessayez.')
+    }
+  }
+
+  async function changePriority(priority: ContactPriority) {
+    setSavingPriority(true)
+    try {
+      await setContactPriority(contact!, priority)
+      await refresh()
+    } catch {
+      toast.error('Mise à jour de la priorité impossible. Réessayez.')
+    } finally {
+      setSavingPriority(false)
     }
   }
 
@@ -267,6 +281,7 @@ export function ContactDetailView({ id, embedded = false, onDeleted }: ContactDe
             <Badge variant="outline" className="font-normal">
               {contact.status}
             </Badge>
+            <PriorityBadge priority={contactPriority(contact)} />
             {isNewContact(contact.createdAt, now) && <Badge className="font-normal">Nouveau</Badge>}
             {contact.nextReminderAt && (
               <Badge variant="outline" className="gap-1 border-primary/40 font-normal text-primary">
@@ -289,6 +304,14 @@ export function ContactDetailView({ id, embedded = false, onDeleted }: ContactDe
             options={CONTACT_STATUSES.map((s) => ({ value: s, label: s }))}
             ariaLabel="Statut du contact"
             disabled={teamView}
+          />
+          <FormSelect
+            className="w-36"
+            value={contactPriority(contact)}
+            onValueChange={(v) => void changePriority(v as ContactPriority)}
+            options={CONTACT_PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))}
+            ariaLabel="Priorité du contact"
+            disabled={teamView || savingPriority}
           />
           {!teamView && (
             <>

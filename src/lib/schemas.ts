@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { CONTACT_STATUSES, MAX_PHONES_PER_CONTACT, PHONE_LABELS } from '@/types/models'
+import { CONTACT_PRIORITIES, CONTACT_STATUSES, MAX_PHONES_PER_CONTACT, PHONE_LABELS } from '@/types/models'
 import { safeHttpsUrl, safeLinkedinUrl } from '@/lib/text'
 
 export const accountFormSchema = z.object({
@@ -40,6 +40,7 @@ export const contactFormSchema = z.object({
   source: z.string().trim().max(120),
   accountId: z.string(),
   status: z.enum(CONTACT_STATUSES),
+  priority: z.enum(CONTACT_PRIORITIES),
   country: z.string(),
   city: z.string().trim().max(80),
   timezone: z.string(),

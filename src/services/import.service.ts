@@ -74,6 +74,7 @@ export async function runImport(
       accountId,
       accountName: accountId ? row.account!.name : null,
       status: row.status,
+      priority: row.priority,
       country: row.country,
       city: row.city ?? '',
       timezone: row.timezone,

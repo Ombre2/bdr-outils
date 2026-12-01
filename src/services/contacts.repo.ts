@@ -15,12 +15,14 @@ import { countryByCode } from '@/lib/geo'
 import { db } from '@/services/firebase'
 import { addStatusChangeToBatch, checkStatusReason, listStatusChanges } from '@/services/status-history.repo'
 import {
+  CONTACT_PRIORITIES,
   CONTACT_STATUSES,
   MAX_EMAILS_PER_CONTACT,
   MAX_PHONES_PER_CONTACT,
   PHONE_LABELS,
   type Contact,
   type ContactEmail,
+  type ContactPriority,
   type ContactStatus,
   type Phone,
   type PhoneLabel,
@@ -44,6 +46,7 @@ export interface ContactInput {
   accountId: string | null
   accountName: string | null
   status: ContactStatus
+  priority: ContactPriority
   statusReason?: string | null // motif du changement de statut (historique)
   country: string | null
   city: string
@@ -112,6 +115,7 @@ function toContactPayload(input: ContactInput) {
   if (!firstName || !lastName) throw new DataError('Le prénom et le nom sont obligatoires.')
 
   if (!CONTACT_STATUSES.includes(input.status)) throw new DataError('Statut invalide.')
+  if (!CONTACT_PRIORITIES.includes(input.priority)) throw new DataError('Priorité invalide.')
 
   return {
     accountId: input.accountId,
@@ -123,6 +127,7 @@ function toContactPayload(input: ContactInput) {
     description: cleanText(input.description, 2000),
     source: cleanText(input.source, 120),
     status: input.status,
+    priority: input.priority,
     country: input.country && countryByCode(input.country) ? input.country : null,
     city: cleanText(input.city, 80),
     timezone: input.timezone && input.timezone.length <= 40 ? input.timezone : null,
@@ -307,6 +312,12 @@ export async function setContactStatus(contact: Contact, status: ContactStatus, 
   })
   addStatusChangeToBatch(batch, contact.ownerId, contact.id, contact.status, status, cleanReason)
   await batch.commit()
+}
+
+/** Changement de priorité rapide depuis la fiche. */
+export async function setContactPriority(contact: Contact, priority: ContactPriority): Promise<void> {
+  if (!CONTACT_PRIORITIES.includes(priority)) throw new DataError('Priorité invalide.')
+  await updateDoc(doc(db, 'contacts', contact.id), { priority, updatedAt: serverTimestamp() })
 }
 
 /**

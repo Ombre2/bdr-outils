@@ -20,7 +20,8 @@ import { normalizeText, safeLinkedinUrl } from '@/lib/text'
 import { countryLabel } from '@/lib/geo'
 import { useListFilters } from '@/components/useListFilters'
 import { useStoredSort } from '@/components/useStoredSort'
-import { CONTACT_STATUSES, type Contact } from '@/types/models'
+import { CONTACT_PRIORITIES, CONTACT_STATUSES, PRIORITY_LABELS, contactPriority, type Contact } from '@/types/models'
+import { PriorityBadge } from '@/components/PriorityBadge'
 import { Checkbox } from '@/components/ui/checkbox'
 import { endOfTomorrow, planCallSlots } from '@/lib/reminder'
 import { setContactReminders } from '@/services/contacts.repo'
@@ -48,6 +49,7 @@ export function ContactsPage() {
   const filter = text('q')
   // Filtres à choix multiples : liste vide = pas de filtre
   const statuses = list('statut')
+  const priorities = list('priorite')
   const countries = list('pays')
   const sources = list('source')
   const industries = list('industrie')
@@ -57,6 +59,7 @@ export function ContactsPage() {
   const setHidePlanned = (v: boolean) => update({ planifies: v ? '1' : null })
   const setFilter = (v: string) => update({ q: v })
   const setStatuses = (v: string[]) => update({ statut: v })
+  const setPriorities = (v: string[]) => update({ priorite: v })
   const setCountries = (v: string[]) => update({ pays: v })
   const setSources = (v: string[]) => update({ source: v })
   const setIndustries = (v: string[]) => update({ industrie: v })
@@ -110,6 +113,7 @@ export function ContactsPage() {
       }
       if (hidePlanned && c.nextReminderAt && c.nextReminderAt.toMillis() <= endOfTomorrow(now).getTime()) return false // déjà dans Ma Journée
       if (statuses.length > 0 && !statuses.includes(c.status)) return false
+      if (priorities.length > 0 && !priorities.includes(contactPriority(c))) return false
       if (countries.length > 0 && !(c.country && countries.includes(c.country))) return false
       if (sources.length > 0 && !(c.source && sources.includes(c.source))) return false
       if (owners.length > 0 && !owners.includes(c.ownerId)) return false
@@ -124,7 +128,7 @@ export function ContactsPage() {
       )
       return (q !== '' && haystack.includes(q)) || (phoneMatchIds?.has(c.id) ?? false)
     })
-  }, [contacts, filter, statuses, countries, sources, industries, owners, phoneMatchIds, accountById, hideUpcoming, hidePlanned, rdvByContact, now, accountsWithUpcomingRdv, accountKeyOf])
+  }, [contacts, filter, statuses, priorities, countries, sources, industries, owners, phoneMatchIds, accountById, hideUpcoming, hidePlanned, rdvByContact, now, accountsWithUpcomingRdv, accountKeyOf])
 
   // Tri par compte : les contacts d'un même compte se suivent. Sans compte : en bas de liste.
   const sortedRows = useMemo(() => {
@@ -162,10 +166,10 @@ export function ContactsPage() {
       ),
     [contacts, accountById],
   )
-  const filtersActive = Boolean(filter || statuses.length || countries.length || sources.length || industries.length || owners.length || hideUpcoming || hidePlanned)
+  const filtersActive = Boolean(filter || statuses.length || priorities.length || countries.length || sources.length || industries.length || owners.length || hideUpcoming || hidePlanned)
 
   function resetFilters() {
-    update({ q: null, statut: null, pays: null, source: null, industrie: null, proprietaire: null, masquer: null, planifies: null })
+    update({ q: null, statut: null, priorite: null, pays: null, source: null, industrie: null, proprietaire: null, masquer: null, planifies: null })
     setPage(1)
   }
 
@@ -272,6 +276,16 @@ export function ContactsPage() {
           selected={statuses}
           onChange={(v) => {
             setStatuses(v)
+            setPage(1)
+          }}
+        />
+        <MultiSelectFilter
+          label="Priorité"
+          className="w-36"
+          options={CONTACT_PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))}
+          selected={priorities}
+          onChange={(v) => {
+            setPriorities(v)
             setPage(1)
           }}
         />
@@ -384,7 +398,7 @@ export function ContactsPage() {
                   Compte {accountSort === 'asc' ? '↑' : '↓'}
                 </button>
               </TableHead>
-              <TableHead className="hidden md:table-cell">Statut</TableHead>
+              <TableHead className="hidden md:table-cell">Statut · priorité</TableHead>
               <TableHead>Téléphones</TableHead>
               <TableHead className="hidden lg:table-cell">Dernier appel</TableHead>
               {!teamView && <TableHead className="w-24 text-right">Appel</TableHead>}
@@ -458,9 +472,12 @@ export function ContactsPage() {
                   </TableCell>
                   <TableCell className="hidden text-muted-foreground md:table-cell">{accountName ?? '—'}</TableCell>
                   <TableCell className="hidden md:table-cell">
-                    <Badge variant="outline" className="font-normal">
-                      {c.status}
-                    </Badge>
+                    <div className="flex items-center gap-1">
+                      <Badge variant="outline" className="font-normal">
+                        {c.status}
+                      </Badge>
+                      <PriorityBadge priority={contactPriority(c)} />
+                    </div>
                   </TableCell>
                   <TableCell>
                     {contactPhones.length === 0 ? (
