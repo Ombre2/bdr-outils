@@ -56,26 +56,31 @@ export const IMPORT_TEMPLATE_HEADERS = [
   'Statut',
   'Pays',
   'Ville',
+  'Description contact',
+  'Description entreprise',
 ]
 
 const IMPORT_TEMPLATE_ROWS: Cell[][] = [
   [
     'Awa', 'Koné', 'DRH', 'awa.kone@exemple.com ; awa.perso@exemple.com', '+261 34 12 345 67 : +261 32 52 82 013', '',
     'Acme Exemple', 'https://acme-exemple.com', 'Logiciel', '11-50', 'Madagascar', 'Antananarivo', 'Salon 2026', 'Cold', 'Madagascar', 'Antananarivo',
+    'Rencontrée au salon, intéressée par une démo', 'Éditeur de logiciels RH',
   ],
   [
     'Jean', 'Rakoto', 'Directeur achats', 'jean.rakoto@beta-exemple.mg', '034 12 345 67', '',
     'Beta Exemple', 'beta-exemple.mg', 'Distribution', '201-500', 'Madagascar', 'Antananarivo', '', 'En cours', 'Madagascar', 'Antananarivo',
+    'Rappeler après le budget', 'Distributeur régional',
   ],
   [
     'Sara', 'Diop', '', 'sara.diop@gamma-exemple.sn', '', '+261 32 52 82 013',
     'Gamma Exemple', '', '', '', 'Madagascar', '', 'Liste LinkedIn', 'Qualifié', 'Sénégal', 'Dakar',
+    '', '',
   ],
 ]
 
-/** Modèle de fichier d'import : même format que celui attendu par l'écran de correspondance. */
+/** Modèle de fichier d'import : même format que les exports, pour qu'Excel l'ouvre en colonnes. */
 export function importTemplateCsv(): string {
-  return toCsv(IMPORT_TEMPLATE_HEADERS, IMPORT_TEMPLATE_ROWS)
+  return toExportCsv(IMPORT_TEMPLATE_HEADERS, IMPORT_TEMPLATE_ROWS)
 }
 
 /** Date d'un champ Timestamp, vide si absente. */

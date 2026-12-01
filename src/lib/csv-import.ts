@@ -101,7 +101,11 @@ const HEADER_RULES: { target: MappingField; re: RegExp }[] = [
   { target: 'city', re: /^(city|ville|ville personne)$/ },
   { target: 'accountCountry', re: /^(pays entreprise|company country)$/ },
   { target: 'accountCity', re: /^(ville entreprise|company city)$/ },
-  { target: 'description', re: /^(description|notes?|commentaire)$/ },
+  { target: 'description', re: /^(description( contact| personne)?|contact description|notes?|commentaire)$/ },
+  {
+    target: 'accountDescription',
+    re: /^(description (entreprise|compte|societe)|company description|account description)$/,
+  },
 ]
 const EMAIL_HEADER = /^(e ?mail|mail|courriel)( ?\d+)?$/
 const PHONE_HEADER = /(phone|tel|telephone|mobile|portable|gsm)/

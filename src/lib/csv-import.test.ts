@@ -80,6 +80,15 @@ describe('correspondance', () => {
     expect(m.emails).toEqual(['Email'])
   })
 
+  it('distingue la description du contact de celle de l\'entreprise', () => {
+    const m = detectMapping(['Prénom', 'Nom', 'Entreprise', 'Description', 'Description entreprise'])
+    expect(m.fields.description).toBe('Description')
+    expect(m.fields.accountDescription).toBe('Description entreprise')
+    expect(detectMapping(['Company Description']).fields.accountDescription).toBe('Company Description')
+    expect(detectMapping(['Description']).fields.accountDescription).toBeUndefined()
+    expect(detectMapping(['Description contact']).fields.description).toBe('Description contact')
+  })
+
   it('signale un contact sans colonne entreprise', () => {
     const warnings = mappingWarnings(detectMapping(['name', 'phone']))
     expect(warnings.join(' ')).toContain('sans compte')
@@ -290,13 +299,15 @@ describe('planImport : compte (entreprise)', () => {
 describe('modèle d\'import', () => {
   it('le fichier modèle s\'importe sans aucune ligne rejetée, avec détection automatique', () => {
     const text = importTemplateCsv().replace(/^﻿/, '')
-    const parsed = Papa.parse<Record<string, string>>(text, { header: true, delimiter: ';', skipEmptyLines: 'greedy' })
+    const parsed = Papa.parse<Record<string, string>>(text, { header: true, delimiter: '\t', skipEmptyLines: 'greedy' })
     const templateMapping = detectMapping(parsed.meta.fields ?? [])
     const plan = planImport(parsed.data, { ...opts, mapping: templateMapping })
     expect(plan).toHaveLength(3)
     expect(plan.every((r) => r.status !== 'error')).toBe(true)
     expect(plan[0].contact?.emails).toEqual(['awa.kone@exemple.com', 'awa.perso@exemple.com'])
     expect(plan[0].contact?.phones).toHaveLength(2)
+    expect(plan[0].contact?.description).toBe('Rencontrée au salon, intéressée par une démo')
+    expect(plan[0].contact?.account?.description).toBe('Éditeur de logiciels RH')
   })
 })
 

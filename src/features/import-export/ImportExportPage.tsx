@@ -24,7 +24,7 @@ import {
   type PlannedRow,
   type RowStatus,
 } from '@/lib/csv-import'
-import { accountsCsv, callsCsv, contactsCsv, groupCallsByContact, importTemplateCsv } from '@/lib/csv-export'
+import { accountsCsv, callsCsv, contactsCsv, groupCallsByContact, importTemplateCsv, utf16le } from '@/lib/csv-export'
 import { COUNTRIES } from '@/lib/geo'
 import { normalizeText } from '@/lib/text'
 import { PERIOD_KEYS, PERIOD_LABELS, periodRange, type PeriodKey } from '@/lib/period'
@@ -99,14 +99,18 @@ function ImportPanel() {
   const [result, setResult] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  function onFile(file: File | undefined) {
+  async function onFile(file: File | undefined) {
     if (!file) return
     if (file.size > MAX_IMPORT_BYTES) {
       toast.error('Fichier trop volumineux (5 Mo maximum).')
       return
     }
+    // Le modèle et les exports sont en UTF-16LE (BOM FF FE) ; les autres fichiers en UTF-8
+    const bom = new Uint8Array(await file.slice(0, 2).arrayBuffer())
+    const encoding = bom[0] === 0xff && bom[1] === 0xfe ? 'utf-16le' : 'utf-8'
     Papa.parse<Record<string, string>>(file, {
       header: true,
+      encoding,
       skipEmptyLines: 'greedy',
       delimitersToGuess: [',', ';', '\t'],
       transformHeader: (h) => h.replace(/^﻿/, '').trim(),
@@ -189,7 +193,7 @@ function ImportPanel() {
   }
 
   function downloadTemplate() {
-    saveAs(new Blob([importTemplateCsv()], { type: 'text/csv;charset=utf-8' }), 'modele-import-contacts.csv')
+    saveAs(new Blob([utf16le(importTemplateCsv())], { type: 'text/csv;charset=utf-16le' }), 'modele-import-contacts.csv')
   }
 
   function reset() {
@@ -210,7 +214,7 @@ function ImportPanel() {
           <input
             type="file"
             accept=".csv,text/csv"
-            onChange={(e) => onFile(e.target.files?.[0])}
+            onChange={(e) => void onFile(e.target.files?.[0])}
             className="mx-auto block text-sm"
             aria-label="Choisir un fichier CSV"
           />
@@ -312,12 +316,14 @@ function ImportPanel() {
       ['Poste', mapping.fields.title],
       ['Statut', mapping.fields.status],
       ['Source', mapping.fields.source],
+      ['Description (contact)', mapping.fields.description],
       ['Entreprise', mapping.fields.accountName],
       ['Site web', mapping.fields.website],
       ['Industrie', mapping.fields.industry],
       ['Headcount', mapping.fields.headcount],
       ['Pays (entreprise)', mapping.fields.accountCountry],
       ['Ville (entreprise)', mapping.fields.accountCity],
+      ['Description (entreprise)', mapping.fields.accountDescription],
     ]
     const warnings = mappingWarnings(mapping)
 
