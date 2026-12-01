@@ -9,6 +9,7 @@ import { useAuth } from '@/features/auth/AuthProvider'
 import { useDirectory } from '@/features/directory/DirectoryProvider'
 import { LogCallDialog } from '@/features/calls/LogCallDialog'
 import { DailyGoal } from '@/features/today/DailyGoal'
+import { InvitationsToSend } from '@/features/today/InvitationsToSend'
 import { callHref, formatPhone } from '@/lib/phone'
 import { endOfToday, endOfTomorrow, planCallSlots, startOfToday } from '@/lib/reminder'
 import { nextCadenceStep } from '@/lib/cadence'
@@ -254,6 +255,8 @@ export function TodayPage() {
           </div>
         </div>
       )}
+
+      {!teamView && <InvitationsToSend />}
 
       {cadenceDue.length > 0 && (
         <div className="flex min-h-0 flex-1 flex-col gap-2">

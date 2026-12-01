@@ -14,6 +14,7 @@ import { ImportExportPage } from '@/features/import-export/ImportExportPage'
 import { DirectoryProvider } from '@/features/directory/DirectoryProvider'
 import { TodayPage } from '@/features/today/TodayPage'
 import { MeetingsPage } from '@/features/meetings/MeetingsPage'
+import { InvitationsProvider } from '@/features/meetings/InvitationsProvider'
 import { CallHistoryPage } from '@/features/calls/CallHistoryPage'
 
 export default function App() {
@@ -26,7 +27,9 @@ export default function App() {
             element={
               <RequireAuth>
                 <DirectoryProvider>
-                  <AppShell />
+                  <InvitationsProvider>
+                    <AppShell />
+                  </InvitationsProvider>
                 </DirectoryProvider>
               </RequireAuth>
             }

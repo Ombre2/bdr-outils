@@ -4,6 +4,7 @@ import { useTheme } from 'next-themes'
 import { NavLink, Outlet } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/features/auth/AuthProvider'
+import { useInvitations } from '@/features/meetings/InvitationsProvider'
 import { Omnisearch } from '@/features/search/Omnisearch'
 import { cn } from '@/lib/utils'
 
@@ -49,6 +50,7 @@ interface SidebarProps {
 
 function Sidebar({ collapsed, onToggleCollapse, onNavigate }: SidebarProps) {
   const { logout, user } = useAuth()
+  const { pending } = useInvitations()
   const { theme, setTheme } = useTheme()
   const currentTheme = THEME_CYCLE[(theme as keyof typeof THEME_CYCLE) ?? 'system'] ?? THEME_CYCLE.system
   const toggleLabel = collapsed ? 'Déplier le menu' : 'Replier le menu'
@@ -85,12 +87,25 @@ function Sidebar({ collapsed, onToggleCollapse, onNavigate }: SidebarProps) {
             ) : (
               <p className={cn('px-2.5 pb-1 text-xs text-muted-foreground', index > 0 ? 'mt-4' : 'mt-1')}>{title}</p>
             )}
-            {items.map(({ to, label, icon: Icon }) => (
-              <NavLink key={to} to={to} className={navLinkClass} title={label} aria-label={collapsed ? label : undefined} onClick={onNavigate}>
-                <Icon className="size-4" aria-hidden />
-                {!collapsed && label}
-              </NavLink>
-            ))}
+            {items.map(({ to, label, icon: Icon }) => {
+              // Rendez-vous : nombre d'invitations à envoyer, pour ne pas les oublier
+              const count = to === '/meetings' ? pending.length : 0
+              const fullLabel = count > 0 ? `${label} (${count} invitation${count > 1 ? 's' : ''} à envoyer)` : label
+              return (
+                <NavLink key={to} to={to} className={navLinkClass} title={fullLabel} aria-label={collapsed ? fullLabel : undefined} onClick={onNavigate}>
+                  <span className="relative">
+                    <Icon className="size-4" aria-hidden />
+                    {collapsed && count > 0 && <span className="absolute -right-1 -top-1 size-2 rounded-full bg-red-600" aria-hidden />}
+                  </span>
+                  {!collapsed && label}
+                  {!collapsed && count > 0 && (
+                    <span className="ml-auto rounded-full bg-red-600 px-1.5 text-xs font-medium leading-5 text-white" aria-hidden>
+                      {count}
+                    </span>
+                  )}
+                </NavLink>
+              )
+            })}
           </Fragment>
         ))}
       </nav>

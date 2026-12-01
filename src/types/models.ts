@@ -120,6 +120,7 @@ export interface Call {
   meetingHistory?: MeetingChange[] // anciennes dates du RDV, à chaque report
   compteRendu?: string | null // compte rendu rédigé après le RDV
   followUps?: FollowUpMeeting[] // RDV de suivi, ajoutés dans le même RDV sans nouvel appel
+  invitationSentAt?: Timestamp | null // invitation au RDV envoyée (null ou absent : pas encore)
   createdAt: Timestamp
   editedAt?: Timestamp | null // dernière correction
 }

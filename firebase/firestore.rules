@@ -337,7 +337,8 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.keys().hasOnly([
           'ownerId', 'contactId', 'accountId', 'calledAt', 'calledPhone',
-          'outcome', 'notes', 'nextReminderAt', 'meetingAt', 'meetingHistory', 'createdAt', 'editedAt', 'compteRendu', 'followUps'])
+          'outcome', 'notes', 'nextReminderAt', 'meetingAt', 'meetingHistory', 'createdAt', 'editedAt', 'compteRendu', 'followUps',
+          'invitationSentAt'])
         && isOptionalMeetingHistory(request.resource.data.get('meetingHistory', null))
         && isOptionalFollowUps(request.resource.data.get('followUps', null))
         && request.resource.data.outcome in
@@ -347,6 +348,7 @@ service cloud.firestore {
         && isOptionalString(request.resource.data.get('compteRendu', null), 20000)
         && isOptionalTimestamp(request.resource.data.nextReminderAt)
         && isOptionalTimestamp(request.resource.data.get('meetingAt', null))
+        && isOptionalTimestamp(request.resource.data.get('invitationSentAt', null))
         && request.resource.data.calledAt is timestamp
         && request.resource.data.editedAt == request.time;
       allow delete: if isAuthorized() && isOwner(resource.data);

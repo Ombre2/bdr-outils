@@ -119,6 +119,14 @@ export async function rescheduleMeeting(callId: string, meetingAt: Date, previou
   })
 }
 
+/** Marque l'invitation au RDV comme envoyée (maintenant) ou non envoyée. */
+export async function setInvitationSent(callId: string, sent: boolean): Promise<void> {
+  await updateDoc(doc(db, 'calls', callId), {
+    invitationSentAt: sent ? serverTimestamp() : null,
+    editedAt: serverTimestamp(),
+  })
+}
+
 /** Compte rendu en texte riche nettoyé (vide = null). */
 function cleanCompteRendu(html: string): string | null {
   const compteRendu = sanitizeRichText(html)

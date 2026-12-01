@@ -348,6 +348,15 @@ describe('Appels (journal)', () => {
     await assertFails(updateDoc(doc(db, 'calls', 'call13'), { compteRendu: 'x'.repeat(20001), editedAt: serverTimestamp() }))
   })
 
+  it('marque l’invitation au RDV envoyée, puis non envoyée', async () => {
+    const db = ctxFor(BDR_A)
+    await assertSucceeds(setDoc(doc(db, 'calls', 'call16'), { ...validCall(BDR_A.uid), outcome: 'RDV pris', meetingAt: Timestamp.now() }))
+    await assertSucceeds(updateDoc(doc(db, 'calls', 'call16'), { invitationSentAt: serverTimestamp(), editedAt: serverTimestamp() }))
+    await assertSucceeds(updateDoc(doc(db, 'calls', 'call16'), { invitationSentAt: null, editedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(db, 'calls', 'call16'), { invitationSentAt: 'oui', editedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(db, 'calls', 'call17'), { ...validCall(BDR_A.uid), outcome: 'RDV pris', meetingAt: Timestamp.now(), invitationSentAt: Timestamp.now() }))
+  })
+
   it('ajoute des RDV de suivi dans le même RDV, 20 au maximum', async () => {
     const db = ctxFor(BDR_A)
     const followUp = { meetingAt: Timestamp.fromDate(new Date(Date.now() + 86400000)), description: 'Démo avec le DSI', compteRendu: null, createdAt: Timestamp.now() }
