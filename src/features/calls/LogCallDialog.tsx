@@ -29,7 +29,7 @@ const REMINDER_LABELS: Record<ReminderChoice, string> = {
   '3d': '+3 jours',
   '7d': '+1 semaine',
   '1m': '+1 mois',
-  date: 'Date…',
+  date: 'Date et heure…',
 }
 
 /** Date locale au format attendu par un champ datetime-local (« AAAA-MM-JJTHH:mm »). */
@@ -279,7 +279,15 @@ export function LogCallDialog({ open, onOpenChange, contact, phones, initialPhon
               ))}
             </div>
             {reminder === 'date' && (
-              <Input type="date" value={reminderDate} onChange={(e) => setReminderDate(e.target.value)} className="mt-1.5" />
+              <div className="mt-1.5 space-y-1">
+                <Input
+                  type="datetime-local"
+                  value={reminderDate}
+                  onChange={(e) => setReminderDate(e.target.value)}
+                  aria-label="Date et heure du rappel"
+                />
+                <p className="text-xs text-muted-foreground">Heure du contact ({timezone}).</p>
+              </div>
             )}
             {reminderPreview && (
               <p className="text-xs text-muted-foreground">

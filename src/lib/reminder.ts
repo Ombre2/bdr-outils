@@ -46,12 +46,15 @@ export function zonedDateAt(daysFromToday: number, hour: number, timeZone: strin
   return new Date(guess - offset)
 }
 
-/** Date saisie (AAAA-MM-JJ) à 9h dans le fuseau donné. */
-export function zonedDateFromInput(dateInput: string, timeZone: string, hour = 9): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateInput)
+/**
+ * Date et heure saisies (« AAAA-MM-JJTHH:mm », ou « AAAA-MM-JJ » = 9h) dans le fuseau donné.
+ * Exemple : « demain 10h30 » à l'heure du contact.
+ */
+export function zonedDateFromInput(input: string, timeZone: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(input)
   if (!match) return null
-  const [, y, m, d] = match
-  const guess = Date.UTC(Number(y), Number(m) - 1, Number(d), hour, 0)
+  const [, y, m, d, hh = '09', mm = '00'] = match
+  const guess = Date.UTC(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm))
   return new Date(guess - tzOffsetMs(new Date(guess), timeZone))
 }
 

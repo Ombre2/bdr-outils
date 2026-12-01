@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { planCallSlots, reminderDayLabel } from '@/lib/reminder'
+import { planCallSlots, reminderDayLabel, zonedDateFromInput } from '@/lib/reminder'
+
+describe('zonedDateFromInput', () => {
+  it('date et heure dans le fuseau du contact', () => {
+    // 10h30 à Paris (UTC+1 en décembre) = 09:30 UTC
+    expect(zonedDateFromInput('2026-12-02T10:30', 'Europe/Paris')?.toISOString()).toBe('2026-12-02T09:30:00.000Z')
+    // 10h30 à Antananarivo (UTC+3) = 07:30 UTC
+    expect(zonedDateFromInput('2026-12-02T10:30', 'Indian/Antananarivo')?.toISOString()).toBe('2026-12-02T07:30:00.000Z')
+  })
+
+  it('date seule : 9h', () => {
+    expect(zonedDateFromInput('2026-12-02', 'Europe/Paris')?.toISOString()).toBe('2026-12-02T08:00:00.000Z')
+  })
+
+  it('saisie invalide : null', () => {
+    expect(zonedDateFromInput('', 'Europe/Paris')).toBeNull()
+    expect(zonedDateFromInput('02/12/2026', 'Europe/Paris')).toBeNull()
+  })
+})
 
 describe('planCallSlots', () => {
   it('aujourd’hui : commence à la minute suivante, un appel par minute, dans l’ordre', () => {
