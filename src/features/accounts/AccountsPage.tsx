@@ -14,6 +14,8 @@ import { normalizeText } from '@/lib/text'
 import { useListFilters } from '@/components/useListFilters'
 import { RdvDialog } from '@/features/calls/RdvDialog'
 import { lastMeetingOf, useRdvCalls } from '@/features/calls/useRdvCalls'
+import { RdvStatusBadge } from '@/features/meetings/RdvStatusBadge'
+import { rdvStatusOf } from '@/lib/rdv-status'
 import { formatDateTime } from '@/lib/time'
 import type { Call } from '@/types/models'
 import { accountsCsv } from '@/lib/csv-export'
@@ -123,7 +125,10 @@ export function AccountsPage() {
     void download(() => ({
       csv: accountsCsv(rows, {
         contactCount: (id) => contactCount.get(id) ?? 0,
-        rdvOf: (id) => rdvByAccount.get(id),
+        rdvOf: (id) => {
+          const rdv = rdvByAccount.get(id)
+          return rdv && { ...rdv, status: rdvStatusOf(rdv.call) }
+        },
         ownerEmail: teamView ? ownerEmail : undefined,
       }),
       name: filtersActive ? 'comptes-filtres' : 'comptes',
@@ -148,6 +153,7 @@ export function AccountsPage() {
           {rdv.contactName} · {formatDateTime(rdv.at)}
         </button>
         {done && <span className="text-xs">· terminé</span>}
+        <RdvStatusBadge status={rdvStatusOf(rdv.call)} />
         {(hasCr || !teamView) && (
         <Button
           type="button"
@@ -307,8 +313,12 @@ export function AccountsPage() {
           onOpenChange={(open) => !open && setOpenRdv(null)}
           call={openRdv.call}
           contactName={openRdv.contactName}
+          contact={contacts.find((c) => c.id === openRdv.call.contactId) ?? null}
           done={openRdv.at.getTime() < now}
-          onSaved={() => setRdvReloadKey((k) => k + 1)}
+          onSaved={() => {
+            setRdvReloadKey((k) => k + 1)
+            void refresh() // le statut du contact a pu changer avec le statut du RDV
+          }}
           readOnly={teamView}
         />
       )}

@@ -50,6 +50,35 @@ export function outcomeLabel(outcome: string): string {
   return OUTCOME_LABELS[outcome as CallOutcome] ?? outcome
 }
 
+// Statut d'un RDV (ce qu'il a donné), choisi en faisant le compte rendu. Absent = « À qualifier ».
+export const RDV_STATUSES = [
+  'a_qualifier',
+  'no_show',
+  'hors_icp',
+  'dead',
+  'bonne',
+  'a_recontacter',
+  'qualifie',
+  'suivi',
+  'oppy',
+  'propal',
+] as const
+export type RdvStatus = (typeof RDV_STATUSES)[number]
+export const DEFAULT_RDV_STATUS: RdvStatus = 'a_qualifier'
+
+export const RDV_STATUS_LABELS: Record<RdvStatus, string> = {
+  a_qualifier: '? À qualifier',
+  no_show: '0. No Show',
+  hors_icp: '0. Hors ICP',
+  dead: '1. Dead',
+  bonne: '1. Bonne',
+  a_recontacter: '1. À recontacter',
+  qualifie: '1. Qualifié / champion',
+  suivi: '2. Suivi en cours',
+  oppy: '3. Oppy en cours',
+  propal: '4. Propal',
+}
+
 // Autres actions que l'appel, journalisées sur un contact
 export const ACTIVITY_TYPES = ['Email envoyé', 'Message LinkedIn', 'Demande de connexion LinkedIn', 'Autre'] as const
 export type ActivityType = (typeof ACTIVITY_TYPES)[number]
@@ -121,6 +150,8 @@ export interface Call {
   compteRendu?: string | null // compte rendu rédigé après le RDV
   followUps?: FollowUpMeeting[] // RDV de suivi, ajoutés dans le même RDV sans nouvel appel
   invitationSentAt?: Timestamp | null // invitation au RDV envoyée (null ou absent : pas encore)
+  rdvStatus?: RdvStatus | null // statut du RDV (absent : à qualifier) — lire avec rdvStatusOf()
+  rdvStatusChangedAt?: Timestamp | null
   createdAt: Timestamp
   editedAt?: Timestamp | null // dernière correction
 }

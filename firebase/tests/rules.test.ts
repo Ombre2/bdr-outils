@@ -366,6 +366,16 @@ describe('Appels (journal)', () => {
     await assertFails(updateDoc(doc(db, 'calls', 'call15'), { followUps: 'demain', editedAt: serverTimestamp() }))
   })
 
+  it('enregistre le statut d’un RDV, mais pas un statut hors liste ni à la création', async () => {
+    const db = ctxFor(BDR_A)
+    await assertSucceeds(setDoc(doc(db, 'calls', 'call18'), { ...validCall(BDR_A.uid), outcome: 'RDV pris', meetingAt: Timestamp.now() }))
+    await assertSucceeds(updateDoc(doc(db, 'calls', 'call18'), { rdvStatus: 'propal', rdvStatusChangedAt: serverTimestamp(), editedAt: serverTimestamp() }))
+    await assertSucceeds(updateDoc(doc(db, 'calls', 'call18'), { rdvStatus: null, editedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(db, 'calls', 'call18'), { rdvStatus: 'R2', editedAt: serverTimestamp() }))
+    await assertFails(updateDoc(doc(db, 'calls', 'call18'), { rdvStatusChangedAt: 'hier', editedAt: serverTimestamp() }))
+    await assertFails(setDoc(doc(db, 'calls', 'call19'), { ...validCall(BDR_A.uid), outcome: 'RDV pris', meetingAt: Timestamp.now(), rdvStatus: 'propal' }))
+  })
+
   it('un autre BDR ne peut pas corriger un appel', async () => {
     await assertSucceeds(setDoc(doc(ctxFor(BDR_A), 'calls', 'call10'), validCall(BDR_A.uid)))
     await assertFails(updateDoc(doc(ctxFor(BDR_B), 'calls', 'call10'), { notes: 'piraté', editedAt: serverTimestamp() }))
