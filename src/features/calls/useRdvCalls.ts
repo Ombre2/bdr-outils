@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useDirectory } from '@/features/directory/DirectoryProvider'
 import { listRdvCallsForOwner, listTeamRdvCalls } from '@/services/calls.repo'
-import type { Call } from '@/types/models'
+import type { Call, MeetingChange } from '@/types/models'
 
 /** Date du RDV : la date du rendez-vous si elle est renseignée, sinon la date de l'appel. */
 export function rdvDateOf(call: Call): Date {
@@ -16,6 +16,7 @@ export interface MeetingItem {
   at: Date
   description: string | null // RDV de suivi seulement
   compteRendu: string | null
+  history: MeetingChange[] // reports de ce RDV (anciennes dates)
 }
 
 /**
@@ -23,12 +24,19 @@ export interface MeetingItem {
  * un RDV saisi en retard prend sa place chronologique, pas le dernier numéro.
  */
 export function meetingsOf(call: Call): MeetingItem[] {
-  const first = { followUpIndex: null, at: rdvDateOf(call), description: null, compteRendu: call.compteRendu ?? null }
+  const first = {
+    followUpIndex: null,
+    at: rdvDateOf(call),
+    description: null,
+    compteRendu: call.compteRendu ?? null,
+    history: call.meetingHistory ?? [],
+  }
   const followUps = (call.followUps ?? []).map((f, i) => ({
     followUpIndex: i,
     at: f.meetingAt.toDate(),
     description: f.description ?? null,
     compteRendu: f.compteRendu,
+    history: f.meetingHistory ?? [],
   }))
   return [first, ...followUps]
     .sort((a, b) => a.at.getTime() - b.at.getTime())

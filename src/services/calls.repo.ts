@@ -3,6 +3,7 @@ import {
   arrayUnion,
   collection,
   doc,
+  getDoc,
   getDocs,
   orderBy,
   query,
@@ -26,6 +27,7 @@ import {
   type Contact,
   type ContactStatus,
   type FollowUpMeeting,
+  type MeetingChange,
   type RdvStatus,
 } from '@/types/models'
 
@@ -165,7 +167,31 @@ export interface FollowUpInput {
   meetingAt: Date
   description: string
   compteRendu: string
+  meetingHistory: MeetingChange[] // anciennes dates (reports), conservées à l'enregistrement
+  savedAt: Timestamp // date enregistrée avant modification : si elle change, c'est un report
   createdAt: Timestamp
+}
+
+/** Report d'un RDV de suivi : sa date change, l'ancienne est gardée dans son meetingHistory. */
+export async function rescheduleFollowUp(callId: string, createdAt: Timestamp, meetingAt: Date): Promise<void> {
+  if (Number.isNaN(meetingAt.getTime())) throw new CallInputError('Date du RDV de suivi invalide.')
+  // Relu en base : la liste a pu changer depuis l'ouverture de la fenêtre (RDV de suivi ajouté)
+  const snap = await getDoc(doc(db, 'calls', callId))
+  const current = (snap.data()?.followUps ?? []) as FollowUpMeeting[]
+  if (!current.some((f) => f.createdAt.toMillis() === createdAt.toMillis())) {
+    throw new CallInputError('RDV de suivi introuvable. Rechargez la page.')
+  }
+  const followUps = current.map((f) =>
+    f.createdAt.toMillis() === createdAt.toMillis()
+      ? {
+          ...f,
+          meetingAt: Timestamp.fromDate(meetingAt),
+          // Timestamp.now() car serverTimestamp() n'est pas accepté dans un tableau
+          meetingHistory: [...(f.meetingHistory ?? []), { previousAt: f.meetingAt, changedAt: Timestamp.now() }],
+        }
+      : f,
+  )
+  await updateDoc(doc(db, 'calls', callId), { followUps, editedAt: serverTimestamp() })
 }
 
 /**
@@ -191,6 +217,11 @@ export async function saveRdvDetails(
             meetingAt: Timestamp.fromDate(f.meetingAt),
             description: cleanText(f.description, FOLLOW_UP_DESCRIPTION_MAX),
             compteRendu: cleanCompteRendu(f.compteRendu),
+            // Date changée à l'enregistrement : c'est aussi un report, l'ancienne date est gardée
+            meetingHistory:
+              f.meetingAt.getTime() !== f.savedAt.toMillis()
+                ? [...f.meetingHistory, { previousAt: f.savedAt, changedAt: Timestamp.now() }]
+                : f.meetingHistory,
             createdAt: f.createdAt,
           })),
         }

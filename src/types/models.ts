@@ -161,6 +161,7 @@ export interface FollowUpMeeting {
   meetingAt: Timestamp
   description?: string | null // courte description (objet du RDV de suivi)
   compteRendu: string | null
+  meetingHistory?: MeetingChange[] // anciennes dates de ce RDV de suivi, à chaque report
   createdAt: Timestamp
 }
 

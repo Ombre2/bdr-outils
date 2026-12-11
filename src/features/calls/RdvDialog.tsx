@@ -18,15 +18,17 @@ import {
   FOLLOW_UP_DESCRIPTION_MAX,
   MAX_FOLLOW_UPS,
   addFollowUpMeeting,
+  rescheduleFollowUp,
   rescheduleMeeting,
   saveRdvDetails,
   type FollowUpInput,
 } from '@/services/calls.repo'
-import { RDV_STATUSES, RDV_STATUS_LABELS, type Call, type Contact, type RdvStatus } from '@/types/models'
+import { RDV_STATUSES, RDV_STATUS_LABELS, type Call, type Contact, type MeetingChange, type RdvStatus } from '@/types/models'
 
 // RDV de suivi en cours de saisie : la date reste au format du champ datetime-local
 // orderAt : date utilisée pour le tri, figée à l'ouverture ou à l'ajout (les cartes ne bougent pas pendant la saisie)
-type FollowUpDraft = Omit<FollowUpInput, 'meetingAt'> & { meetingInput: string; orderAt: number }
+// savedAt : date enregistrée ; si la date saisie diffère, l'enregistrement compte comme un report
+type FollowUpDraft = Omit<FollowUpInput, 'meetingAt' | 'savedAt'> & { meetingInput: string; orderAt: number; savedAt: FollowUpInput['savedAt'] }
 
 const FIRST_KEY = 'premier'
 const followUpKey = (f: FollowUpDraft) => `suivi-${f.createdAt.toMillis()}`
@@ -47,7 +49,7 @@ export function RdvDialog({ open, onOpenChange, call, contactName, contact, done
   const [rdvStatus, setRdvStatus] = useState<RdvStatus>(rdvStatusOf(call))
   const [compteRendu, setCompteRendu] = useState(call.compteRendu ?? '')
   const [meetingInput, setMeetingInput] = useState(toDateTimeInput(rdvDateOf(call)))
-  const changes = [...(call.meetingHistory ?? [])].sort((a, b) => a.changedAt.toMillis() - b.changedAt.toMillis())
+  const changes = sortedChanges(call.meetingHistory)
   const [saving, setSaving] = useState(false)
   const [now] = useState(() => Date.now())
   const [followUps, setFollowUps] = useState<FollowUpDraft[]>(() =>
@@ -55,8 +57,10 @@ export function RdvDialog({ open, onOpenChange, call, contactName, contact, done
       meetingInput: toDateTimeInput(f.meetingAt.toDate()),
       description: f.description ?? '',
       compteRendu: f.compteRendu ?? '',
+      meetingHistory: f.meetingHistory ?? [],
       createdAt: f.createdAt,
       orderAt: f.meetingAt.toMillis(),
+      savedAt: f.meetingAt,
     })),
   )
   const [newFollowUpInput, setNewFollowUpInput] = useState('')
@@ -97,8 +101,10 @@ export function RdvDialog({ open, onOpenChange, call, contactName, contact, done
         meetingInput: newFollowUpInput,
         description: added.description ?? '',
         compteRendu: '',
+        meetingHistory: [],
         createdAt: added.createdAt,
         orderAt: meetingAt.getTime(),
+        savedAt: added.meetingAt,
       }
       setFollowUps((list) => [...list, draft])
       setOpenCards(new Set([followUpKey(draft)])) // le nouveau RDV de suivi s'ouvre, les autres se replient
@@ -133,6 +139,27 @@ export function RdvDialog({ open, onOpenChange, call, contactName, contact, done
     }
   }
 
+  async function rescheduleSuivi(index: number) {
+    if (saving) return
+    const f = followUps[index]
+    const meetingAt = new Date(f.meetingInput)
+    if (!f.meetingInput || Number.isNaN(meetingAt.getTime())) {
+      toast.error('Date du RDV de suivi invalide.')
+      return
+    }
+    setSaving(true)
+    try {
+      await rescheduleFollowUp(call.id, f.createdAt, meetingAt)
+      toast.success('RDV reporté.')
+      onSaved()
+      onOpenChange(false)
+    } catch (error) {
+      toast.error(error instanceof CallInputError ? error.message : 'Report impossible. Réessayez.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   // Statut du contact qui suivra, affiché sous la liste (seulement si le statut du RDV change)
   const nextContactStatus =
     contact && rdvStatus !== rdvStatusOf(call) ? contactStatusFor(rdvStatus, contact.status) : null
@@ -151,12 +178,18 @@ export function RdvDialog({ open, onOpenChange, call, contactName, contact, done
         call,
         contact,
         compteRendu,
-        followUps.map((f) => ({
-          meetingAt: new Date(f.meetingInput),
-          description: f.description,
-          compteRendu: f.compteRendu,
-          createdAt: f.createdAt,
-        })),
+        followUps.map((f) => {
+          // Date inchangée : la date exacte enregistrée (le champ ne garde pas les secondes)
+          const moved = f.meetingInput !== toDateTimeInput(f.savedAt.toDate())
+          return {
+            meetingAt: moved ? new Date(f.meetingInput) : f.savedAt.toDate(),
+            description: f.description,
+            compteRendu: f.compteRendu,
+            meetingHistory: f.meetingHistory,
+            savedAt: f.savedAt,
+            createdAt: f.createdAt,
+          }
+        }),
         rdvStatus,
       )
       toast.success('Compte rendu enregistré.')
@@ -180,20 +213,7 @@ export function RdvDialog({ open, onOpenChange, call, contactName, contact, done
         open={openCards.has(FIRST_KEY)}
         onToggle={() => toggleCard(FIRST_KEY)}
       >
-      {changes.length > 0 && (
-        <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
-          <p className="font-medium">
-            RDV reporté {changes.length} fois
-          </p>
-          <ul className="mt-1 space-y-0.5">
-            {changes.map((change) => (
-              <li key={change.changedAt.toMillis()}>
-                Ancienne date : {formatDateTime(change.previousAt.toDate())} · changé le {formatDateTime(change.changedAt.toDate())}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <ReschedulesNotice changes={changes} />
 
       {!readOnly && (
       <div className="space-y-1.5">
@@ -251,16 +271,27 @@ export function RdvDialog({ open, onOpenChange, call, contactName, contact, done
         open={openCards.has(key)}
         onToggle={() => toggleCard(key)}
       >
+        <ReschedulesNotice changes={sortedChanges(f.meetingHistory)} />
         {!readOnly && (
         <>
         <div className="space-y-1.5">
-          <Label className="text-xs font-medium" htmlFor={`rdv-suivi-date-${i}`}>Date du RDV</Label>
-          <Input
-            id={`rdv-suivi-date-${i}`}
-            type="datetime-local"
-            value={f.meetingInput}
-            onChange={(e) => updateFollowUp(i, { meetingInput: e.target.value })}
-          />
+          <Label className="text-xs font-medium" htmlFor={`rdv-suivi-date-${i}`}>Date du RDV · reporter</Label>
+          <div className="flex gap-2">
+            <Input
+              id={`rdv-suivi-date-${i}`}
+              type="datetime-local"
+              value={f.meetingInput}
+              onChange={(e) => updateFollowUp(i, { meetingInput: e.target.value })}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void rescheduleSuivi(i)}
+              disabled={saving || f.meetingInput === toDateTimeInput(f.savedAt.toDate())}
+            >
+              Reporter
+            </Button>
+          </div>
         </div>
         <div className="space-y-1.5">
           <Label className="text-xs font-medium" htmlFor={`rdv-suivi-description-${i}`}>Description</Label>
@@ -365,6 +396,28 @@ export function RdvDialog({ open, onOpenChange, call, contactName, contact, done
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Reports d'un RDV, du plus ancien au plus récent. */
+function sortedChanges(history: MeetingChange[] | undefined): MeetingChange[] {
+  return [...(history ?? [])].sort((a, b) => a.changedAt.toMillis() - b.changedAt.toMillis())
+}
+
+/** Encadré des reports d'un RDV : anciennes dates et date du changement. */
+function ReschedulesNotice({ changes }: { changes: MeetingChange[] }) {
+  if (changes.length === 0) return null
+  return (
+    <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+      <p className="font-medium">RDV reporté {changes.length} fois</p>
+      <ul className="mt-1 space-y-0.5">
+        {changes.map((change) => (
+          <li key={change.changedAt.toMillis()}>
+            Ancienne date : {formatDateTime(change.previousAt.toDate())} · changé le {formatDateTime(change.changedAt.toDate())}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

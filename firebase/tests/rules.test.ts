@@ -364,6 +364,9 @@ describe('Appels (journal)', () => {
     await assertSucceeds(updateDoc(doc(db, 'calls', 'call15'), { followUps: [followUp], editedAt: serverTimestamp() }))
     await assertFails(updateDoc(doc(db, 'calls', 'call15'), { followUps: Array(21).fill(followUp), editedAt: serverTimestamp() }))
     await assertFails(updateDoc(doc(db, 'calls', 'call15'), { followUps: 'demain', editedAt: serverTimestamp() }))
+    // Report d'un RDV de suivi : l'ancienne date est gardée dans son historique
+    const moved = { ...followUp, meetingAt: Timestamp.fromDate(new Date(Date.now() + 2 * 86400000)), meetingHistory: [{ previousAt: followUp.meetingAt, changedAt: Timestamp.now() }] }
+    await assertSucceeds(updateDoc(doc(db, 'calls', 'call15'), { followUps: [moved], editedAt: serverTimestamp() }))
   })
 
   it('enregistre le statut d’un RDV, mais pas un statut hors liste ni à la création', async () => {

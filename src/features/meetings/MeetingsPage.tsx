@@ -141,8 +141,8 @@ export function MeetingsPage() {
               const done = meeting.at.getTime() < now
               const accountId = accountById(m.accountId)?.id ?? (contact?.accountId ? accountById(contact.accountId)?.id : undefined)
               const accountName = accountById(m.accountId)?.name ?? contact?.accountName
-              // Report affiché seulement pour un RDV à venir, et si la ligne montre bien le RDV reporté (celui de l'appel)
-              const changes = !done && meeting.followUpIndex === null ? (m.meetingHistory ?? []) : []
+              // Reports affichés seulement pour un RDV à venir (premier RDV ou RDV de suivi)
+              const changes = done ? [] : meeting.history
               const lastChange = changes.reduce<(typeof changes)[number] | null>(
                 (latest, c) => (!latest || c.changedAt.toMillis() > latest.changedAt.toMillis() ? c : latest),
                 null,
