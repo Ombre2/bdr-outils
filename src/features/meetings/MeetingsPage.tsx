@@ -12,19 +12,17 @@ import { RdvDialog } from '@/features/calls/RdvDialog'
 import { lastMeetingOf } from '@/features/calls/useRdvCalls'
 import { useDirectory } from '@/features/directory/DirectoryProvider'
 import { useInvitations } from '@/features/meetings/InvitationsProvider'
-import { RdvStatusBadge } from '@/features/meetings/RdvStatusBadge'
 import { useMarkInvitation } from '@/features/meetings/useMarkInvitation'
 import { needsInvitation } from '@/lib/invitation'
-import { rdvStatusOf } from '@/lib/rdv-status'
 import { formatDateTime } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { listMeetingsForOwner, listTeamMeetings } from '@/services/calls.repo'
-import { RDV_STATUSES, RDV_STATUS_LABELS, type Call } from '@/types/models'
+import type { Call } from '@/types/models'
 
 /** Rendez-vous pris par le BDR (vue admin : toute l'équipe, en lecture seule) : à venir (par défaut) ou passés. */
 export function MeetingsPage() {
   const { user } = useAuth()
-  const { contacts, accountById, loading, teamView, owners, ownerEmail, refresh } = useDirectory()
+  const { contacts, accountById, loading, teamView, owners, ownerEmail } = useDirectory()
   // Filtre BDR dans l'URL (?bdr=…), comme l'Historique
   const [params, setParams] = useSearchParams()
   const bdrParam = teamView ? (params.get('bdr') ?? '') : ''
@@ -33,7 +31,6 @@ export function MeetingsPage() {
   const [meetings, setMeetings] = useState<Call[] | null>(null)
   const [error, setError] = useState(false)
   const [showPast, setShowPast] = useState(false)
-  const [statusFilter, setStatusFilter] = useState('') // statut du RDV ('' : tous)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<number>(25)
   const [reloadKey, setReloadKey] = useState(0) // rechargé après l'enregistrement d'un compte rendu
@@ -63,16 +60,14 @@ export function MeetingsPage() {
 
   // Une ligne par RDV (appel « RDV pris ») : elle montre son dernier suivi, le détail est dans la fenêtre du RDV
   const { upcoming, past } = useMemo(() => {
-    const shown = (meetings ?? []).filter(
-      (c) => (!bdrParam || c.ownerId === bdrParam) && (!statusFilter || rdvStatusOf(c) === statusFilter),
-    )
+    const shown = bdrParam ? (meetings ?? []).filter((c) => c.ownerId === bdrParam) : (meetings ?? [])
     const rows = shown.map((call) => ({ call, meeting: lastMeetingOf(call) }))
     const sorted = rows.sort((a, b) => a.meeting.at.getTime() - b.meeting.at.getTime())
     return {
       upcoming: sorted.filter((r) => r.meeting.at.getTime() >= now),
       past: sorted.filter((r) => r.meeting.at.getTime() < now).reverse(), // les plus récents d'abord
     }
-  }, [meetings, bdrParam, statusFilter, now])
+  }, [meetings, bdrParam, now])
 
   function setBdr(id: string) {
     const next = new URLSearchParams(params)
@@ -105,17 +100,6 @@ export function MeetingsPage() {
               ariaLabel="BDR"
             />
           )}
-          <FormSelect
-            className="w-52"
-            value={statusFilter}
-            onValueChange={(v) => {
-              setStatusFilter(v)
-              setPage(1)
-            }}
-            options={RDV_STATUSES.map((s) => ({ value: s, label: RDV_STATUS_LABELS[s] }))}
-            emptyLabel="Tous les statuts"
-            ariaLabel="Statut du RDV"
-          />
           <Button variant="outline" size="sm" onClick={() => setShowPast((v) => !v)}>
             {showPast ? 'Voir les RDV à venir' : `Voir les RDV passés (${past.length})`}
           </Button>
@@ -129,7 +113,6 @@ export function MeetingsPage() {
               <TableHead className="w-48">Date du RDV</TableHead>
               {teamView && <TableHead className="hidden lg:table-cell">BDR</TableHead>}
               <TableHead>Contact</TableHead>
-              <TableHead className="w-44">Statut du RDV</TableHead>
               <TableHead className="hidden md:table-cell">Notes</TableHead>
               <TableHead className="w-36">Invitation</TableHead>
               <TableHead className="sticky right-0 w-px border-l border-border bg-background text-right">Compte rendu</TableHead>
@@ -218,9 +201,6 @@ export function MeetingsPage() {
                       <span className="text-muted-foreground">Contact introuvable</span>
                     )}
                   </TableCell>
-                  <TableCell>
-                    <RdvStatusBadge status={rdvStatusOf(m)} />
-                  </TableCell>
                   <TableCell className="hidden max-w-xs md:table-cell">
                     <p className="line-clamp-1 text-sm text-muted-foreground">
                       {meeting.number > 1 && meeting.description ? meeting.description : (m.notes ?? '')}
@@ -263,7 +243,7 @@ export function MeetingsPage() {
             })}
             {visible.length === 0 && (
               <TableRow>
-                <TableCell colSpan={teamView ? 7 : 6} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={teamView ? 6 : 5} className="py-10 text-center text-muted-foreground">
                   {error
                     ? 'Rendez-vous indisponibles pour le moment.'
                     : meetings === null || loading
@@ -299,11 +279,9 @@ export function MeetingsPage() {
           onOpenChange={(open) => !open && setOpenRdv(null)}
           call={openRdv}
           contactName={contactNameOf(openRdv)}
-          contact={contactById.get(openRdv.contactId) ?? null}
           done={openRdv.meetingAt!.toMillis() < now}
           onSaved={() => {
             setReloadKey((k) => k + 1)
-            void refresh() // le statut du contact a pu changer avec le statut du RDV
             reloadInvitations() // un report de RDV peut changer les invitations à envoyer
           }}
           readOnly={teamView}

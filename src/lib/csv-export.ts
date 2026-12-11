@@ -2,16 +2,7 @@ import Papa from 'papaparse'
 import { neutralizeFormula } from '@/lib/text'
 import { formatDateTime } from '@/lib/time'
 import { formatPhone } from '@/lib/phone'
-import {
-  RDV_STATUS_LABELS,
-  contactPriority,
-  outcomeLabel,
-  type Account,
-  type Call,
-  type Contact,
-  type Phone,
-  type RdvStatus,
-} from '@/types/models'
+import { contactPriority, outcomeLabel, type Account, type Call, type Contact, type Phone } from '@/types/models'
 
 type Cell = string | number | null | undefined
 
@@ -118,8 +109,6 @@ export interface ContactsCsvLookups {
   /** Tous les appels du contact, du plus récent au plus ancien (voir `groupCallsByContact`). */
   callsOf?: (contactId: string) => Call[]
   lastRdv?: (contactId: string) => Date | undefined
-  /** Statut du dernier RDV du contact. */
-  lastRdvStatus?: (contactId: string) => RdvStatus | undefined
 }
 
 /** Appels regroupés par contact, du plus récent au plus ancien. */
@@ -150,7 +139,7 @@ function callsHistoryCell(calls: Call[]): string {
 }
 
 export function contactsCsv(contacts: Contact[], lookups: ContactsCsvLookups): string {
-  const { phonesOf, emailsOf, accountById, cadenceName, ownerEmail, callsOf, lastRdv, lastRdvStatus } = lookups
+  const { phonesOf, emailsOf, accountById, cadenceName, ownerEmail, callsOf, lastRdv } = lookups
   // Colonnes de l'entreprise d'abord, puis celles du contact
   const headers = [
     'Entreprise',
@@ -182,7 +171,6 @@ export function contactsCsv(contacts: Contact[], lookups: ContactsCsvLookups): s
     'Notes dernier appel',
     'Appels',
     'Dernier RDV',
-    'Statut RDV',
     'Prochain rappel',
     'Changement de statut',
     'Créé le',
@@ -230,7 +218,6 @@ export function contactsCsv(contacts: Contact[], lookups: ContactsCsvLookups): s
       notesCell(call?.notes),
       callsHistoryCell(calls),
       rdv ? formatDateTime(rdv) : '',
-      rdvStatusCell(lastRdvStatus?.(c.id)),
       dateCell(c.nextReminderAt),
       dateCell(c.statusChangedAt),
       dateCell(c.createdAt),
@@ -244,14 +231,9 @@ export function contactsCsv(contacts: Contact[], lookups: ContactsCsvLookups): s
 export interface AccountsCsvLookups {
   contactCount: (accountId: string) => number
   /** RDV affiché pour le compte : le prochain à venir, sinon le dernier passé. */
-  rdvOf?: (accountId: string) => { at: Date; contactName: string; status?: RdvStatus } | undefined
+  rdvOf?: (accountId: string) => { at: Date; contactName: string } | undefined
   /** Vue admin seulement : ajoute la colonne « Propriétaire ». */
   ownerEmail?: (ownerId: string) => string | null
-}
-
-// Libellé sans le numéro d'ordre (« 0. No Show » → « No Show »)
-function rdvStatusCell(status: RdvStatus | undefined): string {
-  return status ? RDV_STATUS_LABELS[status].replace(/^\S+\s/, '') : ''
 }
 
 export function accountsCsv(accounts: Account[], lookups: AccountsCsvLookups): string {
@@ -269,7 +251,6 @@ export function accountsCsv(accounts: Account[], lookups: AccountsCsvLookups): s
     'Nombre de contacts',
     'RDV',
     'Contact du RDV',
-    'Statut RDV',
     'Créé le',
     ...(ownerEmail ? ['Propriétaire'] : []),
   ]
@@ -288,7 +269,6 @@ export function accountsCsv(accounts: Account[], lookups: AccountsCsvLookups): s
       contactCount(a.id),
       rdv ? formatDateTime(rdv.at) : '',
       rdv?.contactName ?? '',
-      rdvStatusCell(rdv?.status),
       dateCell(a.createdAt),
       ...(ownerEmail ? [ownerEmail(a.ownerId) ?? ''] : []),
     ]

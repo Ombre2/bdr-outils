@@ -13,22 +13,18 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import { cleanText } from '@/lib/text'
-import { contactStatusFor, rdvStatusOf } from '@/lib/rdv-status'
 import { richTextLength, sanitizeRichText } from '@/lib/rich-text'
 import { db } from '@/services/firebase'
 import { addStatusChangeToBatch, checkStatusReason } from '@/services/status-history.repo'
 import {
   CALL_OUTCOMES,
   CONTACT_STATUSES,
-  RDV_STATUSES,
-  RDV_STATUS_LABELS,
   type Call,
   type CallOutcome,
   type Contact,
   type ContactStatus,
   type FollowUpMeeting,
   type MeetingChange,
-  type RdvStatus,
 } from '@/types/models'
 
 export interface CallInput {
@@ -194,22 +190,10 @@ export async function rescheduleFollowUp(callId: string, createdAt: Timestamp, m
   await updateDoc(doc(db, 'calls', callId), { followUps, editedAt: serverTimestamp() })
 }
 
-/**
- * Enregistre les comptes rendus du RDV et de ses RDV de suivi (dates des suivis comprises), et son statut.
- * Si le statut du RDV change, le statut du contact suit (voir contactStatusFor), dans le même batch.
- */
-export async function saveRdvDetails(
-  call: Call,
-  contact: Contact | null,
-  compteRendu: string,
-  followUps: FollowUpInput[],
-  rdvStatus: RdvStatus,
-): Promise<void> {
-  if (!RDV_STATUSES.includes(rdvStatus)) throw new CallInputError('Statut du RDV invalide.')
+/** Enregistre les comptes rendus du RDV et de ses RDV de suivi (dates des suivis comprises). */
+export async function saveRdvDetails(callId: string, compteRendu: string, followUps: FollowUpInput[]): Promise<void> {
   if (followUps.some((f) => Number.isNaN(f.meetingAt.getTime()))) throw new CallInputError('Date du RDV de suivi invalide.')
-  const statusChanged = rdvStatus !== rdvStatusOf(call)
-  const batch = writeBatch(db)
-  batch.update(doc(db, 'calls', call.id), {
+  await updateDoc(doc(db, 'calls', callId), {
     compteRendu: cleanCompteRendu(compteRendu),
     ...(followUps.length > 0
       ? {
@@ -226,20 +210,8 @@ export async function saveRdvDetails(
           })),
         }
       : {}),
-    ...(statusChanged ? { rdvStatus, rdvStatusChangedAt: serverTimestamp() } : {}),
     editedAt: serverTimestamp(),
   })
-  const nextContactStatus = statusChanged && contact ? contactStatusFor(rdvStatus, contact.status) : null
-  if (contact && nextContactStatus) {
-    batch.update(doc(db, 'contacts', contact.id), {
-      status: nextContactStatus,
-      statusChangedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    })
-    const reason = `RDV : ${RDV_STATUS_LABELS[rdvStatus].replace(/^\S+\s/, '')}`
-    addStatusChangeToBatch(batch, contact.ownerId, contact.id, contact.status, nextContactStatus, reason)
-  }
-  await batch.commit()
 }
 
 function fromSnapshot(d: { id: string; data: () => unknown }): Call {

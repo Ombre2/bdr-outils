@@ -5,11 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { FormSelect } from '@/components/FormSelect'
 import { RichTextEditor, RichTextView } from '@/components/RichTextEditor'
-import { RdvStatusBadge } from '@/features/meetings/RdvStatusBadge'
 import { rdvDateOf } from '@/features/calls/useRdvCalls'
-import { contactStatusFor, rdvStatusOf } from '@/lib/rdv-status'
 import { richTextLength } from '@/lib/rich-text'
 import { cn } from '@/lib/utils'
 import { formatDate, formatDateTime, formatTime, toDateTimeInput } from '@/lib/time'
@@ -23,7 +20,7 @@ import {
   saveRdvDetails,
   type FollowUpInput,
 } from '@/services/calls.repo'
-import { RDV_STATUSES, RDV_STATUS_LABELS, type Call, type Contact, type MeetingChange, type RdvStatus } from '@/types/models'
+import type { Call, MeetingChange } from '@/types/models'
 
 // RDV de suivi en cours de saisie : la date reste au format du champ datetime-local
 // orderAt : date utilisée pour le tri, figée à l'ouverture ou à l'ajout (les cartes ne bougent pas pendant la saisie)
@@ -38,15 +35,13 @@ interface Props {
   onOpenChange: (open: boolean) => void
   call: Call
   contactName: string
-  contact: Contact | null // pour mettre à jour son statut selon le statut du RDV
   done: boolean // le RDV est passé
   onSaved: () => void
   readOnly?: boolean // vue admin : consultation seule, aucune écriture
 }
 
 /** Détail d'un RDV : date, notes de l'appel et compte rendu à rédiger après le rendez-vous. */
-export function RdvDialog({ open, onOpenChange, call, contactName, contact, done, onSaved, readOnly = false }: Props) {
-  const [rdvStatus, setRdvStatus] = useState<RdvStatus>(rdvStatusOf(call))
+export function RdvDialog({ open, onOpenChange, call, contactName, done, onSaved, readOnly = false }: Props) {
   const [compteRendu, setCompteRendu] = useState(call.compteRendu ?? '')
   const [meetingInput, setMeetingInput] = useState(toDateTimeInput(rdvDateOf(call)))
   const changes = sortedChanges(call.meetingHistory)
@@ -160,23 +155,12 @@ export function RdvDialog({ open, onOpenChange, call, contactName, contact, done
     }
   }
 
-  // Statut du contact qui suivra, affiché sous la liste (seulement si le statut du RDV change)
-  const nextContactStatus =
-    contact && rdvStatus !== rdvStatusOf(call) ? contactStatusFor(rdvStatus, contact.status) : null
-
   async function save() {
     if (saving) return
-    // Statut demandé avec le compte rendu d'un RDV passé (un simple changement de date reste possible sans statut)
-    const hasCompteRendu = richTextLength(compteRendu) > 0 || followUps.some((f) => richTextLength(f.compteRendu) > 0)
-    if (done && hasCompteRendu && rdvStatus === 'a_qualifier') {
-      toast.error('Choisissez le statut du RDV avec le compte rendu.')
-      return
-    }
     setSaving(true)
     try {
       await saveRdvDetails(
-        call,
-        contact,
+        call.id,
         compteRendu,
         followUps.map((f) => {
           // Date inchangée : la date exacte enregistrée (le champ ne garde pas les secondes)
@@ -190,7 +174,6 @@ export function RdvDialog({ open, onOpenChange, call, contactName, contact, done
             createdAt: f.createdAt,
           }
         }),
-        rdvStatus,
       )
       toast.success('Compte rendu enregistré.')
       onSaved()
@@ -330,32 +313,6 @@ export function RdvDialog({ open, onOpenChange, call, contactName, contact, done
         </DialogHeader>
 
         <DialogBody className="space-y-3">
-          <div className="space-y-1.5">
-            <Label className="text-xs font-medium" htmlFor="rdv-status">
-              Statut du RDV
-            </Label>
-            {readOnly ? (
-              <div>
-                <RdvStatusBadge status={rdvStatus} />
-              </div>
-            ) : (
-              <>
-                <FormSelect
-                  id="rdv-status"
-                  className="sm:w-72"
-                  value={rdvStatus}
-                  onValueChange={(v) => setRdvStatus(v as RdvStatus)}
-                  options={RDV_STATUSES.map((s) => ({ value: s, label: RDV_STATUS_LABELS[s] }))}
-                />
-                {nextContactStatus && (
-                  <p className="text-xs text-muted-foreground">
-                    Le contact passera en « {nextContactStatus} » à l’enregistrement.
-                  </p>
-                )}
-              </>
-            )}
-          </div>
-
           {order.map((e) => (e.index === null ? renderFirst() : renderFollowUp(e.index)))}
 
           {!readOnly && followUps.length < MAX_FOLLOW_UPS && (

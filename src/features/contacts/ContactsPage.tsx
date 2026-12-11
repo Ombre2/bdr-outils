@@ -29,7 +29,6 @@ import { toast } from 'sonner'
 import { contactsCsv, groupCallsByContact } from '@/lib/csv-export'
 import { listCallsBetween, listTeamCallsBetween } from '@/services/calls.repo'
 import { useCsvDownload } from '@/components/useCsvDownload'
-import { rdvStatusOf } from '@/lib/rdv-status'
 
 export function ContactsPage() {
   const { contacts, accountById, phones, phonesOf, emailsOf, cadenceById, loading, refresh, teamView, ownerEmail, owners: teamOwners } = useDirectory()
@@ -196,10 +195,6 @@ export function ContactsPage() {
           ownerEmail: teamView ? ownerEmail : undefined,
           callsOf: (id) => callsByContact.get(id) ?? [],
           lastRdv: (id) => rdvByContact.get(id),
-          lastRdvStatus: (id) => {
-            const call = rdvCalls.get(id)
-            return call && rdvStatusOf(call)
-          },
         }),
         name: filtersActive ? 'contacts-filtres' : 'contacts',
       }

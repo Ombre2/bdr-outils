@@ -121,7 +121,6 @@ describe('contactsCsv', () => {
         ownerEmail: () => 'bdr@exemple.com',
         callsOf: (id) => byContact.get(id) ?? [],
         lastRdv: () => new Date(2026, 1, 1, 10, 0),
-        lastRdvStatus: () => 'no_show',
       }),
     )
     expect(row['Propriétaire']).toBe('bdr@exemple.com')
@@ -133,7 +132,6 @@ describe('contactsCsv', () => {
       '15/01/2026 09:30 · Messagerie',
     ])
     expect(row['Dernier RDV']).not.toBe('')
-    expect(row['Statut RDV']).toBe('No Show')
   })
 
   it('met 0 appel quand le contact n’a jamais été appelé', () => {
@@ -148,13 +146,12 @@ describe('accountsCsv', () => {
     const [row] = parse(
       accountsCsv([account], {
         contactCount: () => 3,
-        rdvOf: () => ({ at: new Date(2026, 1, 1, 10, 0), contactName: 'Awa Koné', status: 'a_qualifier' }),
+        rdvOf: () => ({ at: new Date(2026, 1, 1, 10, 0), contactName: 'Awa Koné' }),
       }),
     )
     expect(row['Nombre de contacts']).toBe('3')
     expect(row['Source']).toBe('Salon')
     expect(row['Contact du RDV']).toBe('Awa Koné')
-    expect(row['Statut RDV']).toBe('À qualifier')
     expect(row).not.toHaveProperty('Propriétaire')
   })
 })

@@ -7,12 +7,10 @@ import { useAuth } from '@/features/auth/AuthProvider'
 import { CallTrendChart } from '@/features/dashboard/CallTrendChart'
 import { useDirectory } from '@/features/directory/DirectoryProvider'
 import { computeCallMetrics, formatPercent } from '@/lib/metrics'
-import { RdvStatusBadge } from '@/features/meetings/RdvStatusBadge'
-import { countRdvStatuses } from '@/lib/rdv-status'
 import { PERIOD_KEYS, PERIOD_LABELS, formatRangeLabel, periodRange, type PeriodKey } from '@/lib/period'
 import { cn } from '@/lib/utils'
 import { listCallsBetween, listTeamCallsBetween } from '@/services/calls.repo'
-import { CALL_OUTCOMES, RDV_STATUSES, outcomeLabel, type Call } from '@/types/models'
+import { CALL_OUTCOMES, outcomeLabel, type Call } from '@/types/models'
 
 const DEFAULT_PERIOD: PeriodKey = 'week'
 
@@ -71,7 +69,6 @@ export function DashboardPage() {
     [calls, bdrParam],
   )
   const metrics = useMemo(() => computeCallMetrics(shownCalls), [shownCalls])
-  const rdvStatusCounts = useMemo(() => countRdvStatuses(shownCalls), [shownCalls])
 
   // Contacts qualifiés : passés au statut « Qualifié » pendant la période
   const qualifiedOf = (ownerId?: string) => {
@@ -232,37 +229,6 @@ export function DashboardPage() {
         <p className="text-xs text-muted-foreground">
           Taux de connexion = résultats « Argumenté », « Rappel demandé » et « RDV pris », sur les appels hors « Mauvais numéro ».
         </p>
-      </div>
-
-      <div className="space-y-2">
-        <h2 className="text-sm font-medium">Statut des RDV pris sur la période</h2>
-        <div className="rounded-md border border-border">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-xs text-muted-foreground">
-                <th className="px-3 py-2 font-medium">Statut</th>
-                <th className="px-3 py-2 text-right font-medium">RDV</th>
-                <th className="px-3 py-2 text-right font-medium">Part</th>
-              </tr>
-            </thead>
-            <tbody>
-              {RDV_STATUSES.map((s) => {
-                const count = rdvStatusCounts[s]
-                return (
-                  <tr key={s} className="border-b border-border last:border-0">
-                    <td className="px-3 py-2">
-                      <RdvStatusBadge status={s} />
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{count}</td>
-                    <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
-                      {formatPercent(metrics.rdv > 0 ? count / metrics.rdv : null)}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
       </div>
 
       {teamView && (
