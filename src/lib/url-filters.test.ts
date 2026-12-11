@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyFilterChanges, backTarget } from '@/lib/url-filters'
+import { applyFilterChanges, backLabel, backTarget } from '@/lib/url-filters'
 
 describe('applyFilterChanges', () => {
   it('ajoute une valeur et garde les autres paramètres', () => {
@@ -36,5 +36,16 @@ describe('backTarget', () => {
     expect(backTarget(null, '/contacts')).toBe('/contacts')
     expect(backTarget({ from: 'https://example.com' }, '/contacts')).toBe('/contacts')
     expect(backTarget('texte', '/accounts')).toBe('/accounts')
+  })
+})
+
+describe('backLabel', () => {
+  it('nomme la page d origine, filtres compris', () => {
+    expect(backLabel('/meetings?bdr=abc', 'Comptes')).toBe('Rendez-vous')
+    expect(backLabel('/today', 'Contacts')).toBe('Ma Journée')
+  })
+
+  it('garde le libellé par défaut pour une autre page', () => {
+    expect(backLabel('/accounts?pays=MG', 'Comptes')).toBe('Comptes')
   })
 })

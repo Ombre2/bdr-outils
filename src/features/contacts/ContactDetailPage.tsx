@@ -4,7 +4,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { planCallSlots, reminderDayLabel } from '@/lib/reminder'
 import { buildContactCopyText } from '@/lib/contact-copy'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { backTarget } from '@/lib/url-filters'
+import { backLabel, backTarget } from '@/lib/url-filters'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -268,7 +268,7 @@ export function ContactDetailView({ id, embedded = false, onDeleted }: ContactDe
     <section className="space-y-6">
       {!embedded && (
         <Link to={backTarget(location.state, '/contacts')} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="size-4" aria-hidden /> {backTarget(location.state, '/contacts') === '/today' ? 'Ma Journée' : 'Contacts'}
+          <ArrowLeft className="size-4" aria-hidden /> {backLabel(backTarget(location.state, '/contacts'), 'Contacts')}
         </Link>
       )}
 

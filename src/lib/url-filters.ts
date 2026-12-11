@@ -24,3 +24,10 @@ export function backTarget(state: unknown, fallback: string): string {
   }
   return fallback
 }
+
+const BACK_LABELS: Record<string, string> = { '/today': 'Ma Journée', '/meetings': 'Rendez-vous' }
+
+/** Libellé du lien de retour selon la page d'origine (filtres ignorés), sinon le libellé par défaut. */
+export function backLabel(target: string, fallback: string): string {
+  return BACK_LABELS[target.split('?')[0]] ?? fallback
+}

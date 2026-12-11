@@ -134,6 +134,7 @@ export function AccountsPage() {
   function renderRdv(rdv: RdvItem | undefined) {
     if (!rdv) return '—'
     const done = rdv.at.getTime() < now
+    const hasCr = !!lastMeetingOf(rdv.call).compteRendu
     return (
       <span className="inline-flex flex-wrap items-center gap-2">
         <button
@@ -147,6 +148,7 @@ export function AccountsPage() {
           {rdv.contactName} · {formatDateTime(rdv.at)}
         </button>
         {done && <span className="text-xs">· terminé</span>}
+        {(hasCr || !teamView) && (
         <Button
           type="button"
           variant="outline"
@@ -157,8 +159,9 @@ export function AccountsPage() {
             setOpenRdv(rdv)
           }}
         >
-          {lastMeetingOf(rdv.call).compteRendu ? 'Voir le CR' : done ? 'Faire le CR' : 'Préparer le CR'}
+          {hasCr ? 'Voir le CR' : done ? 'Faire le CR' : 'Préparer le CR'}
         </Button>
+        )}
       </span>
     )
   }
@@ -242,7 +245,7 @@ export function AccountsPage() {
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead>Entreprise</TableHead>
-              {!teamView && <TableHead>Rendez-vous</TableHead>}
+              <TableHead>Rendez-vous</TableHead>
               {teamView && <TableHead>Propriétaire</TableHead>}
               <TableHead className="hidden md:table-cell">Pays</TableHead>
             </TableRow>
@@ -266,18 +269,16 @@ export function AccountsPage() {
                     </span>
                   </span>
                 </TableCell>
-                {!teamView && (
-                  <TableCell className={rdvClass(rdvByAccount.get(a.id), now)}>
-                    {renderRdv(rdvByAccount.get(a.id))}
-                  </TableCell>
-                )}
+                <TableCell className={rdvClass(rdvByAccount.get(a.id), now)}>
+                  {renderRdv(rdvByAccount.get(a.id))}
+                </TableCell>
                 {teamView && <TableCell className="text-muted-foreground">{ownerEmail(a.ownerId) ?? '—'}</TableCell>}
                 <TableCell className="hidden md:table-cell">{countryLabel(a.country)}</TableCell>
               </TableRow>
             ))}
             {!loading && rows.length === 0 && (
               <TableRow>
-                <TableCell colSpan={3} className="py-8 text-center text-muted-foreground">
+                <TableCell colSpan={teamView ? 4 : 3} className="py-8 text-center text-muted-foreground">
                   Aucun compte. Créez-en un pour commencer.
                 </TableCell>
               </TableRow>
@@ -308,6 +309,7 @@ export function AccountsPage() {
           contactName={openRdv.contactName}
           done={openRdv.at.getTime() < now}
           onSaved={() => setRdvReloadKey((k) => k + 1)}
+          readOnly={teamView}
         />
       )}
 

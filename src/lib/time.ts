@@ -31,6 +31,16 @@ export function formatDateTime(date: Date | null | undefined): string {
   }).format(date)
 }
 
+/** Date seule (« 13/11/2026 »). */
+export function formatDate(date: Date): string {
+  return new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date)
+}
+
+/** Heure seule (« 14:30 »). */
+export function formatTime(date: Date): string {
+  return new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' }).format(date)
+}
+
 /** Date et heure locales au format d'un champ datetime-local (« AAAA-MM-JJTHH:mm »). */
 export function toDateTimeInput(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0')

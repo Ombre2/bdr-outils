@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { RichTextView } from '@/components/RichTextEditor'
 import { EditCallDialog } from '@/features/calls/EditCallDialog'
+import { meetingsOf } from '@/features/calls/useRdvCalls'
 import { useDirectory } from '@/features/directory/DirectoryProvider'
 import { formatDateTime } from '@/lib/time'
 import { formatPhone } from '@/lib/phone'
@@ -81,29 +82,34 @@ export function CallTimeline({ ownerId, contactId, accountId, reloadKey, showCon
             {call.notes && <p className="mt-1 whitespace-pre-line">{call.notes}</p>}
             {call.compteRendu && (
               <div className="mt-2 rounded-md bg-muted/50 px-3 py-2">
-                <p className="text-xs font-medium text-muted-foreground">Compte rendu du RDV</p>
+                <p className="text-xs font-medium text-muted-foreground">Compte rendu R{callMeetingNumber(call)}</p>
                 <RichTextView html={call.compteRendu} className="mt-1" />
               </div>
             )}
             {call.meetingAt && (
               <p className="mt-1 text-xs font-medium">
-                RDV : {formatDateTime(call.meetingAt.toDate())}
+                R{callMeetingNumber(call)} : {formatDateTime(call.meetingAt.toDate())}
               </p>
             )}
-            {call.followUps?.map((f, i) => (
-              <div key={f.createdAt.toMillis()} className="mt-2">
-                <p className="text-xs font-medium">
-                  RDV de suivi n°&nbsp;{i + 2} : {formatDateTime(f.meetingAt.toDate())}
-                  {f.description && <span className="font-normal text-muted-foreground"> · {f.description}</span>}
-                </p>
-                {f.compteRendu && (
-                  <div className="mt-1 rounded-md bg-muted/50 px-3 py-2">
-                    <p className="text-xs font-medium text-muted-foreground">Compte rendu du RDV n°&nbsp;{i + 2}</p>
-                    <RichTextView html={f.compteRendu} className="mt-1" />
-                  </div>
-                )}
-              </div>
-            ))}
+            {/* RDV de suivi, numérotés par date avec le RDV de l'appel */}
+            {call.followUps?.length
+              ? meetingsOf(call)
+                  .filter((m) => m.followUpIndex !== null)
+                  .map((m) => (
+                    <div key={m.followUpIndex} className="mt-2">
+                      <p className="text-xs font-medium">
+                        R{m.number} : {formatDateTime(m.at)}
+                        {m.description && <span className="font-normal text-muted-foreground"> · {m.description}</span>}
+                      </p>
+                      {m.compteRendu && (
+                        <div className="mt-1 rounded-md bg-muted/50 px-3 py-2">
+                          <p className="text-xs font-medium text-muted-foreground">Compte rendu R{m.number}</p>
+                          <RichTextView html={m.compteRendu} className="mt-1" />
+                        </div>
+                      )}
+                    </div>
+                  ))
+              : null}
             {call.nextReminderAt && (
               <p className="mt-1 text-xs text-muted-foreground">
                 Rappel prévu : {formatDateTime(call.nextReminderAt.toDate())}
@@ -123,4 +129,9 @@ export function CallTimeline({ ownerId, contactId, accountId, reloadKey, showCon
       )}
     </ol>
   )
+}
+
+/** Numéro (par date) du RDV de l'appel parmi ses RDV de suivi. */
+function callMeetingNumber(call: Call): number {
+  return meetingsOf(call).find((m) => m.followUpIndex === null)?.number ?? 1
 }

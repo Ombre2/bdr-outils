@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ArrowLeft, ExternalLink, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { backTarget } from '@/lib/url-filters'
+import { backLabel, backTarget } from '@/lib/url-filters'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -83,7 +83,7 @@ export function AccountDetailPage() {
   return (
     <section className="space-y-6">
       <Link to={backTarget(location.state, '/accounts')} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" aria-hidden /> Comptes
+        <ArrowLeft className="size-4" aria-hidden /> {backLabel(backTarget(location.state, '/accounts'), 'Comptes')}
       </Link>
 
       <header className="flex items-start justify-between gap-4">

@@ -248,6 +248,17 @@ export async function listRdvCallsForOwner(ownerId: string): Promise<Call[]> {
   return snap.docs.map(fromSnapshot)
 }
 
+/** Appels « RDV pris » de toute l'équipe. Réservé à l'admin (lecture seule, règles : rôle admin). */
+export async function listTeamRdvCalls(): Promise<Call[]> {
+  const snap = await getDocs(query(collection(db, 'calls'), where('outcome', '==', 'RDV pris')))
+  return snap.docs.map(fromSnapshot)
+}
+
+/** Rendez-vous à date connue de toute l'équipe. Réservé à l'admin. */
+export async function listTeamMeetings(): Promise<Call[]> {
+  return (await listTeamRdvCalls()).filter((c) => !!c.meetingAt)
+}
+
 /** Rendez-vous à date connue (résultat « RDV pris » avec date et heure du RDV). */
 export async function listMeetingsForOwner(ownerId: string): Promise<Call[]> {
   return (await listRdvCallsForOwner(ownerId)).filter((c) => !!c.meetingAt)

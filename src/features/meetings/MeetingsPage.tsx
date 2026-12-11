@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Building2 } from 'lucide-react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
+import { FormSelect } from '@/components/FormSelect'
 import { Pagination, paginate } from '@/components/Pagination'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -8,20 +9,25 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { RdvDialog } from '@/features/calls/RdvDialog'
-import { meetingsOf } from '@/features/calls/useRdvCalls'
+import { lastMeetingOf } from '@/features/calls/useRdvCalls'
 import { useDirectory } from '@/features/directory/DirectoryProvider'
 import { useInvitations } from '@/features/meetings/InvitationsProvider'
 import { useMarkInvitation } from '@/features/meetings/useMarkInvitation'
 import { needsInvitation } from '@/lib/invitation'
 import { formatDateTime } from '@/lib/time'
 import { cn } from '@/lib/utils'
-import { listMeetingsForOwner } from '@/services/calls.repo'
+import { listMeetingsForOwner, listTeamMeetings } from '@/services/calls.repo'
 import type { Call } from '@/types/models'
 
-/** Rendez-vous pris par le BDR : à venir (par défaut) ou passés. Toutes les infos sont dans la ligne. */
+/** Rendez-vous pris par le BDR (vue admin : toute l'équipe, en lecture seule) : à venir (par défaut) ou passés. */
 export function MeetingsPage() {
   const { user } = useAuth()
-  const { contacts, accountById, loading, teamView } = useDirectory()
+  const { contacts, accountById, loading, teamView, owners, ownerEmail } = useDirectory()
+  // Filtre BDR dans l'URL (?bdr=…), comme l'Historique
+  const [params, setParams] = useSearchParams()
+  const bdrParam = teamView ? (params.get('bdr') ?? '') : ''
+  // Les fiches contact et compte ouvertes d'ici reviennent sur cette page (avec son filtre)
+  const backState = { from: `/meetings${params.size > 0 ? `?${params.toString()}` : ''}` }
   const [meetings, setMeetings] = useState<Call[] | null>(null)
   const [error, setError] = useState(false)
   const [showPast, setShowPast] = useState(false)
@@ -36,13 +42,14 @@ export function MeetingsPage() {
   useEffect(() => {
     if (!user) return
     let cancelled = false
-    listMeetingsForOwner(user.uid)
+    const load = teamView ? listTeamMeetings() : listMeetingsForOwner(user.uid)
+    load
       .then((list) => !cancelled && setMeetings(list))
       .catch(() => !cancelled && setError(true))
     return () => {
       cancelled = true
     }
-  }, [user, reloadKey])
+  }, [user, teamView, reloadKey])
 
   const contactById = useMemo(() => new Map(contacts.map((c) => [c.id, c])), [contacts])
 
@@ -51,15 +58,24 @@ export function MeetingsPage() {
     return contact ? `${contact.firstName} ${contact.lastName}` : 'Contact'
   }
 
-  // Une ligne par RDV : le premier RDV et chacun de ses RDV de suivi
+  // Une ligne par RDV (appel « RDV pris ») : elle montre son dernier suivi, le détail est dans la fenêtre du RDV
   const { upcoming, past } = useMemo(() => {
-    const rows = (meetings ?? []).flatMap((call) => meetingsOf(call).map((meeting) => ({ call, meeting })))
+    const shown = bdrParam ? (meetings ?? []).filter((c) => c.ownerId === bdrParam) : (meetings ?? [])
+    const rows = shown.map((call) => ({ call, meeting: lastMeetingOf(call) }))
     const sorted = rows.sort((a, b) => a.meeting.at.getTime() - b.meeting.at.getTime())
     return {
       upcoming: sorted.filter((r) => r.meeting.at.getTime() >= now),
       past: sorted.filter((r) => r.meeting.at.getTime() < now).reverse(), // les plus récents d'abord
     }
-  }, [meetings, now])
+  }, [meetings, bdrParam, now])
+
+  function setBdr(id: string) {
+    const next = new URLSearchParams(params)
+    if (id) next.set('bdr', id)
+    else next.delete('bdr')
+    setParams(next, { replace: true })
+    setPage(1)
+  }
 
   const visible = showPast ? past : upcoming
   const pg = paginate(visible, page, pageSize)
@@ -73,9 +89,21 @@ export function MeetingsPage() {
             {meetings === null ? '—' : `${upcoming.length} à venir · ${past.length} passé${past.length > 1 ? 's' : ''}`}
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => setShowPast((v) => !v)}>
-          {showPast ? 'Voir les RDV à venir' : `Voir les RDV passés (${past.length})`}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {teamView && (
+            <FormSelect
+              className="w-56"
+              value={bdrParam}
+              onValueChange={setBdr}
+              options={owners.map((o) => ({ value: o.id, label: o.label }))}
+              emptyLabel="Tous les BDR"
+              ariaLabel="BDR"
+            />
+          )}
+          <Button variant="outline" size="sm" onClick={() => setShowPast((v) => !v)}>
+            {showPast ? 'Voir les RDV à venir' : `Voir les RDV passés (${past.length})`}
+          </Button>
+        </div>
       </header>
 
       <div className="min-h-0 flex-1 overflow-auto rounded-md border border-border">
@@ -83,6 +111,7 @@ export function MeetingsPage() {
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-48">Date du RDV</TableHead>
+              {teamView && <TableHead className="hidden lg:table-cell">BDR</TableHead>}
               <TableHead>Contact</TableHead>
               <TableHead className="hidden md:table-cell">Notes</TableHead>
               <TableHead className="w-36">Invitation</TableHead>
@@ -93,38 +122,53 @@ export function MeetingsPage() {
             {pg.items.map(({ call: m, meeting }) => {
               const contact = contactById.get(m.contactId)
               const done = meeting.at.getTime() < now
+              const accountId = accountById(m.accountId)?.id ?? (contact?.accountId ? accountById(contact.accountId)?.id : undefined)
               const accountName = accountById(m.accountId)?.name ?? contact?.accountName
+              // Report affiché seulement pour un RDV à venir, et si la ligne montre bien le RDV reporté (celui de l'appel)
+              const changes = !done && meeting.followUpIndex === null ? (m.meetingHistory ?? []) : []
+              const lastChange = changes.reduce<(typeof changes)[number] | null>(
+                (latest, c) => (!latest || c.changedAt.toMillis() > latest.changedAt.toMillis() ? c : latest),
+                null,
+              )
               return (
-                <TableRow key={`${m.id}-${meeting.number}`} className="group">
-                  {/* Date du RDV, puis date de l'appel en gris */}
-                  <TableCell className="tabular-nums">
+                // Clic sur la ligne : ouvre la fenêtre du RDV (sauf le nom du contact, la case Invitation et le bouton)
+                <TableRow key={m.id} className="group cursor-pointer" onClick={() => setOpenRdv(m)}>
+                  {/* Date du RDV, puis date de l'appel en gris ; barre orange à gauche si le RDV a été reporté */}
+                  <TableCell className={cn('border-l-4 tabular-nums', lastChange ? 'border-l-amber-500' : 'border-l-transparent')}>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         type="button"
                         className="cursor-pointer text-left font-medium hover:underline"
-                        onClick={() => setOpenRdv(m)}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setOpenRdv(m)
+                        }}
                       >
                         {formatDateTime(meeting.at)}
                       </button>
                       {meeting.number > 1 && (
                         <Badge variant="outline" className="border-sky-400 px-1.5 py-0 text-[11px] font-normal text-sky-700 dark:text-sky-300">
-                          Suivi n°&nbsp;{meeting.number}
-                        </Badge>
-                      )}
-                      {meeting.number === 1 && m.meetingHistory && m.meetingHistory.length > 0 && (
-                        <Badge variant="outline" className="border-amber-400 px-1.5 py-0 text-[11px] font-normal text-amber-700 dark:text-amber-300">
-                          Reporté
+                          R{meeting.number}
                         </Badge>
                       )}
                     </div>
+                    {lastChange && (
+                      <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                        Reporté du {formatDateTime(lastChange.previousAt.toDate())}
+                        {changes.length > 1 && ` (×${changes.length})`}
+                      </p>
+                    )}
                     <p className="text-xs text-muted-foreground">Appel du {formatDateTime(m.calledAt.toDate())}</p>
                   </TableCell>
+                  {teamView && (
+                    <TableCell className="hidden text-muted-foreground lg:table-cell">{ownerEmail(m.ownerId) ?? '—'}</TableCell>
+                  )}
                   {/* Comme Ma Journée : nom + statut, puis compte · poste */}
                   <TableCell>
                     {contact ? (
                       <>
                         <div className="flex items-center gap-1.5">
-                          <Link to={`/contacts/${contact.id}`} className="font-medium hover:underline">
+                          <Link to={`/contacts/${contact.id}`} state={backState} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
                             {contact.firstName} {contact.lastName}
                           </Link>
                           <Badge variant="outline" className="px-1.5 py-0 text-[11px] font-normal">
@@ -132,12 +176,23 @@ export function MeetingsPage() {
                           </Badge>
                         </div>
                         <p className="text-xs text-muted-foreground">
-                          {accountName && (
-                            <span className="font-medium text-foreground">
-                              <Building2 className="mr-1 inline size-3 align-[-2px]" aria-hidden />
-                              {accountName}
-                            </span>
-                          )}
+                          {accountName &&
+                            (accountId ? (
+                              <Link
+                                to={`/accounts/${accountId}`}
+                                state={backState}
+                                className="font-medium text-foreground hover:underline"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <Building2 className="mr-1 inline size-3 align-[-2px]" aria-hidden />
+                                {accountName}
+                              </Link>
+                            ) : (
+                              <span className="font-medium text-foreground">
+                                <Building2 className="mr-1 inline size-3 align-[-2px]" aria-hidden />
+                                {accountName}
+                              </span>
+                            ))}
                           {accountName && contact.title && ' · '}
                           {contact.title && <span className="italic">{contact.title}</span>}
                         </p>
@@ -147,27 +202,26 @@ export function MeetingsPage() {
                     )}
                   </TableCell>
                   <TableCell className="hidden max-w-xs md:table-cell">
-                    <p className="line-clamp-2 whitespace-pre-line text-sm text-muted-foreground">
-                      {meeting.number > 1 ? (meeting.description ?? '') : (m.notes ?? '')}
+                    <p className="line-clamp-1 text-sm text-muted-foreground">
+                      {meeting.number > 1 && meeting.description ? meeting.description : (m.notes ?? '')}
                     </p>
                   </TableCell>
-                  {/* Invitation suivie sur le premier RDV seulement */}
+                  {/* Invitation suivie sur le premier RDV de l'appel */}
                   <TableCell>
-                    {meeting.number === 1 && (
-                      <label
-                        className={cn(
-                          'flex cursor-pointer items-center gap-1.5 text-xs whitespace-nowrap',
-                          needsInvitation(m, now) ? 'font-medium text-red-700 dark:text-red-300' : 'text-muted-foreground',
-                        )}
-                      >
-                        <Checkbox
-                          checked={!!m.invitationSentAt}
-                          disabled={teamView || busyId === m.id}
-                          onCheckedChange={(checked) => void mark(m.id, checked === true)}
-                        />
-                        {busyId === m.id ? 'Enregistrement…' : m.invitationSentAt ? 'Envoyée' : 'À envoyer'}
-                      </label>
-                    )}
+                    <label
+                      onClick={(e) => e.stopPropagation()}
+                      className={cn(
+                        'flex cursor-pointer items-center gap-1.5 text-xs whitespace-nowrap',
+                        needsInvitation(m, now) ? 'font-medium text-red-700 dark:text-red-300' : 'text-muted-foreground',
+                      )}
+                    >
+                      <Checkbox
+                        checked={!!m.invitationSentAt}
+                        disabled={teamView || busyId === m.id}
+                        onCheckedChange={(checked) => void mark(m.id, checked === true)}
+                      />
+                      {busyId === m.id ? 'Enregistrement…' : m.invitationSentAt ? 'Envoyée' : 'À envoyer'}
+                    </label>
                   </TableCell>
                   {/* Colonne fixée à droite, comme « Logger » dans Ma Journée */}
                   <TableCell className="sticky right-0 border-l border-border bg-background text-right group-hover:bg-muted">
@@ -176,9 +230,12 @@ export function MeetingsPage() {
                       variant="outline"
                       size="sm"
                       className="h-7 px-2 text-xs"
-                      onClick={() => setOpenRdv(m)}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setOpenRdv(m)
+                      }}
                     >
-                      {meeting.compteRendu ? 'Voir le CR' : done ? 'Faire le CR' : 'Préparer le CR'}
+                      {meeting.compteRendu ? 'Voir le CR' : teamView ? 'Voir' : done ? 'Faire le CR' : 'Préparer le CR'}
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -186,14 +243,16 @@ export function MeetingsPage() {
             })}
             {visible.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
+                <TableCell colSpan={teamView ? 6 : 5} className="py-10 text-center text-muted-foreground">
                   {error
                     ? 'Rendez-vous indisponibles pour le moment.'
                     : meetings === null || loading
                       ? 'Chargement…'
                       : showPast
                         ? 'Aucun rendez-vous passé.'
-                        : 'Aucun rendez-vous à venir. Pour en ajouter un, loggez un appel avec le résultat « RDV pris ».'}
+                        : teamView
+                          ? 'Aucun rendez-vous à venir.'
+                          : 'Aucun rendez-vous à venir. Pour en ajouter un, loggez un appel avec le résultat « RDV pris ».'}
                 </TableCell>
               </TableRow>
             )}
@@ -225,6 +284,7 @@ export function MeetingsPage() {
             setReloadKey((k) => k + 1)
             reloadInvitations() // un report de RDV peut changer les invitations à envoyer
           }}
+          readOnly={teamView}
         />
       )}
     </section>
