@@ -50,6 +50,35 @@ export function outcomeLabel(outcome: string): string {
   return OUTCOME_LABELS[outcome as CallOutcome] ?? outcome
 }
 
+// Statut d'un RDV (ce qu'il a donné), choisi en faisant le compte rendu. Absent = « À qualifier ».
+export const RDV_STATUSES = [
+  'a_qualifier',
+  'no_show',
+  'hors_icp',
+  'dead',
+  'bonne',
+  'a_recontacter',
+  'qualifie',
+  'suivi',
+  'oppy',
+  'propal',
+] as const
+export type RdvStatus = (typeof RDV_STATUSES)[number]
+export const DEFAULT_RDV_STATUS: RdvStatus = 'a_qualifier'
+
+export const RDV_STATUS_LABELS: Record<RdvStatus, string> = {
+  a_qualifier: '?',
+  no_show: 'No Show',
+  hors_icp: 'Hors ICP',
+  dead: 'Dead',
+  bonne: 'Bonne',
+  a_recontacter: 'À recontacter',
+  qualifie: 'Qualifié / champion',
+  suivi: 'Suivi en cours',
+  oppy: 'Oppy en cours',
+  propal: 'Propal',
+}
+
 // Autres actions que l'appel, journalisées sur un contact
 export const ACTIVITY_TYPES = ['Email envoyé', 'Message LinkedIn', 'Demande de connexion LinkedIn', 'Autre'] as const
 export type ActivityType = (typeof ACTIVITY_TYPES)[number]
@@ -121,6 +150,9 @@ export interface Call {
   compteRendu?: string | null // compte rendu rédigé après le RDV
   followUps?: FollowUpMeeting[] // RDV de suivi, ajoutés dans le même RDV sans nouvel appel
   invitationSentAt?: Timestamp | null // invitation au RDV envoyée (null ou absent : pas encore)
+  rdvStatus?: RdvStatus | null // statut du RDV (absent : à qualifier) — lire avec rdvStatusOf()
+  rdvStatusChangedAt?: Timestamp | null
+  rdvStatusHistory?: RdvStatusChange[] // chaque changement de statut du RDV, avec son commentaire
   createdAt: Timestamp
   editedAt?: Timestamp | null // dernière correction
 }
@@ -133,6 +165,16 @@ export interface FollowUpMeeting {
   meetingHistory?: MeetingChange[] // anciennes dates de ce RDV de suivi, à chaque report
   createdAt: Timestamp
 }
+
+/** Un changement de statut d'un RDV, avec le commentaire du BDR. */
+export interface RdvStatusChange {
+  fromStatus: RdvStatus
+  toStatus: RdvStatus
+  comment: string
+  changedAt: Timestamp
+}
+
+export const RDV_STATUS_COMMENT_MAX = 500
 
 /** Trace d'un report de RDV : l'ancienne date, et le moment où le changement a été fait. */
 export interface MeetingChange {

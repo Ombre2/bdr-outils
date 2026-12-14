@@ -4,9 +4,13 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
+import { FormSelect } from '@/components/FormSelect'
 import { RichTextEditor, RichTextView } from '@/components/RichTextEditor'
+import { RdvStatusBadge } from '@/features/meetings/RdvStatusBadge'
 import { rdvDateOf } from '@/features/calls/useRdvCalls'
+import { contactStatusFor, rdvStatusOf } from '@/lib/rdv-status'
 import { richTextLength } from '@/lib/rich-text'
 import { cn } from '@/lib/utils'
 import { formatDate, formatDateTime, formatTime, toDateTimeInput } from '@/lib/time'
@@ -20,7 +24,7 @@ import {
   saveRdvDetails,
   type FollowUpInput,
 } from '@/services/calls.repo'
-import type { Call, MeetingChange } from '@/types/models'
+import { RDV_STATUSES, RDV_STATUS_COMMENT_MAX, RDV_STATUS_LABELS, type Call, type Contact, type MeetingChange, type RdvStatus } from '@/types/models'
 
 // RDV de suivi en cours de saisie : la date reste au format du champ datetime-local
 // orderAt : date utilisée pour le tri, figée à l'ouverture ou à l'ajout (les cartes ne bougent pas pendant la saisie)
@@ -35,13 +39,18 @@ interface Props {
   onOpenChange: (open: boolean) => void
   call: Call
   contactName: string
+  contact: Contact | null // pour mettre à jour son statut selon le statut du RDV
   done: boolean // le RDV est passé
   onSaved: () => void
   readOnly?: boolean // vue admin : consultation seule, aucune écriture
 }
 
 /** Détail d'un RDV : date, notes de l'appel et compte rendu à rédiger après le rendez-vous. */
-export function RdvDialog({ open, onOpenChange, call, contactName, done, onSaved, readOnly = false }: Props) {
+export function RdvDialog({ open, onOpenChange, call, contactName, contact, done, onSaved, readOnly = false }: Props) {
+  const [rdvStatus, setRdvStatus] = useState<RdvStatus>(rdvStatusOf(call))
+  const [statusComment, setStatusComment] = useState('')
+  const statusChanged = rdvStatus !== rdvStatusOf(call)
+  const statusHistory = [...(call.rdvStatusHistory ?? [])].sort((a, b) => b.changedAt.toMillis() - a.changedAt.toMillis())
   const [compteRendu, setCompteRendu] = useState(call.compteRendu ?? '')
   const [meetingInput, setMeetingInput] = useState(toDateTimeInput(rdvDateOf(call)))
   const changes = sortedChanges(call.meetingHistory)
@@ -66,16 +75,22 @@ export function RdvDialog({ open, onOpenChange, call, contactName, done, onSaved
     ...followUps.map((f, i) => ({ key: followUpKey(f), at: f.orderAt, index: i })),
   ].sort((a, b) => a.at - b.at)
   const numberOf = (key: string) => order.findIndex((e) => e.key === key) + 1
-  // Cartes dépliées : seul le dernier RDV (par date) est ouvert à l'ouverture
-  const [openCards, setOpenCards] = useState<Set<string>>(() => new Set([order[order.length - 1].key]))
+  // Seul le prochain RDV à traiter est ouvert : le premier passé sans compte rendu, sinon le prochain à venir, sinon le dernier
+  const [openCards, setOpenCards] = useState<Set<string>>(() => {
+    const crOf = (key: string) =>
+      key === FIRST_KEY ? compteRendu : (followUps.find((f) => followUpKey(f) === key)?.compteRendu ?? '')
+    const toHandle =
+      order.find((e) => e.at < now && richTextLength(crOf(e.key)) === 0) ??
+      order.find((e) => e.at >= now) ??
+      order[order.length - 1]
+    return new Set([toHandle.key])
+  })
+  const [showStatusHistory, setShowStatusHistory] = useState(false)
+  const [showAddFollowUp, setShowAddFollowUp] = useState(false)
 
+  // Un seul RDV ouvert à la fois : ouvrir un RDV referme l'autre
   function toggleCard(key: string) {
-    setOpenCards((current) => {
-      const next = new Set(current)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
-      return next
-    })
+    setOpenCards((current) => (current.has(key) ? new Set() : new Set([key])))
   }
 
   function updateFollowUp(index: number, patch: Partial<FollowUpDraft>) {
@@ -105,6 +120,7 @@ export function RdvDialog({ open, onOpenChange, call, contactName, done, onSaved
       setOpenCards(new Set([followUpKey(draft)])) // le nouveau RDV de suivi s'ouvre, les autres se replient
       setNewFollowUpInput('')
       setNewFollowUpDescription('')
+      setShowAddFollowUp(false)
       toast.success('RDV de suivi ajouté.')
       onSaved()
     } catch (error) {
@@ -155,12 +171,27 @@ export function RdvDialog({ open, onOpenChange, call, contactName, done, onSaved
     }
   }
 
+  // Statut du contact qui suivra, affiché sous la liste (seulement si le statut du RDV change)
+  const nextContactStatus =
+    contact && rdvStatus !== rdvStatusOf(call) ? contactStatusFor(rdvStatus, contact.status) : null
+
   async function save() {
     if (saving) return
+    // Statut demandé avec le compte rendu d'un RDV passé (un simple changement de date reste possible sans statut)
+    const hasCompteRendu = richTextLength(compteRendu) > 0 || followUps.some((f) => richTextLength(f.compteRendu) > 0)
+    if (done && hasCompteRendu && rdvStatus === 'a_qualifier') {
+      toast.error('Choisissez le statut du RDV avec le compte rendu.')
+      return
+    }
+    if (statusChanged && !statusComment.trim()) {
+      toast.error('Indiquez un commentaire pour le changement de statut.')
+      return
+    }
     setSaving(true)
     try {
       await saveRdvDetails(
-        call.id,
+        call,
+        contact,
         compteRendu,
         followUps.map((f) => {
           // Date inchangée : la date exacte enregistrée (le champ ne garde pas les secondes)
@@ -174,6 +205,8 @@ export function RdvDialog({ open, onOpenChange, call, contactName, done, onSaved
             createdAt: f.createdAt,
           }
         }),
+        rdvStatus,
+        statusComment,
       )
       toast.success('Compte rendu enregistré.')
       onSaved()
@@ -312,34 +345,112 @@ export function RdvDialog({ open, onOpenChange, call, contactName, done, onSaved
           <DialogTitle>Rendez-vous avec {contactName}</DialogTitle>
         </DialogHeader>
 
+        {/* Statut fixe sous le titre : reste visible quand on fait défiler les RDV */}
+        <div className="space-y-1.5 border-b px-6 py-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Label className="text-xs font-medium" htmlFor="rdv-status">
+              Statut
+            </Label>
+            {readOnly ? (
+              <RdvStatusBadge status={rdvStatus} />
+            ) : (
+              <FormSelect
+                id="rdv-status"
+                className="sm:w-64"
+                value={rdvStatus}
+                onValueChange={(v) => setRdvStatus(v as RdvStatus)}
+                options={RDV_STATUSES.map((s) => ({ value: s, label: RDV_STATUS_LABELS[s] }))}
+              />
+            )}
+            {statusHistory.length > 0 && (
+              <button
+                type="button"
+                className="ml-auto flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+                aria-expanded={showStatusHistory}
+                onClick={() => setShowStatusHistory((v) => !v)}
+              >
+                Historique ({statusHistory.length})
+                <ChevronDown className={cn('size-3.5 transition-transform', !showStatusHistory && '-rotate-90')} aria-hidden />
+              </button>
+            )}
+          </div>
+          {!readOnly && (
+            <>
+              {nextContactStatus && (
+                <p className="text-xs text-muted-foreground">
+                  Le contact passera en « {nextContactStatus} » à l’enregistrement.
+                </p>
+              )}
+              {statusChanged && (
+                <div className="space-y-1">
+                  <Label className="text-xs font-medium" htmlFor="rdv-status-comment">
+                    Commentaire du changement <span className="text-red-600">*</span>
+                  </Label>
+                  <Textarea
+                    id="rdv-status-comment"
+                    rows={2}
+                    maxLength={RDV_STATUS_COMMENT_MAX}
+                    value={statusComment}
+                    placeholder="Pourquoi ce statut ? Ex. : pas de budget avant 2027"
+                    onChange={(e) => setStatusComment(e.target.value)}
+                  />
+                </div>
+              )}
+            </>
+          )}
+          {showStatusHistory && statusHistory.length > 0 && (
+            <ul className="max-h-32 space-y-1 overflow-y-auto rounded-md bg-muted/50 px-3 py-2 text-xs">
+              {statusHistory.map((h) => (
+                <li key={h.changedAt.toMillis()}>
+                  <span className="text-muted-foreground">{formatDateTime(h.changedAt.toDate())} · </span>
+                  {RDV_STATUS_LABELS[h.fromStatus]} → <span className="font-medium">{RDV_STATUS_LABELS[h.toStatus]}</span>
+                  <span className="text-muted-foreground"> · {h.comment}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
         <DialogBody className="space-y-3">
           {order.map((e) => (e.index === null ? renderFirst() : renderFollowUp(e.index)))}
-
-          {!readOnly && followUps.length < MAX_FOLLOW_UPS && (
-            <div className="space-y-1.5 pt-2">
-              <Label className="text-xs font-medium" htmlFor="rdv-suivi-new">Ajouter un RDV de suivi</Label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <Input
-                  id="rdv-suivi-new"
-                  type="datetime-local"
-                  className="sm:w-56"
-                  value={newFollowUpInput}
-                  onChange={(e) => setNewFollowUpInput(e.target.value)}
-                />
-                <Input
-                  aria-label="Description du RDV de suivi"
-                  value={newFollowUpDescription}
-                  maxLength={FOLLOW_UP_DESCRIPTION_MAX}
-                  placeholder="Description (facultatif)"
-                  onChange={(e) => setNewFollowUpDescription(e.target.value)}
-                />
-                <Button type="button" variant="outline" onClick={() => void addFollowUp()} disabled={saving || !newFollowUpInput}>
-                  Ajouter
-                </Button>
-              </div>
-            </div>
-          )}
         </DialogBody>
+
+        {/* Ajout d'un RDV de suivi fixe au-dessus des boutons */}
+        {!readOnly && followUps.length < MAX_FOLLOW_UPS && (
+          <div className="border-t px-6 py-2">
+            {!showAddFollowUp ? (
+              <Button type="button" variant="ghost" size="sm" onClick={() => setShowAddFollowUp(true)}>
+                + Ajouter un RDV de suivi
+              </Button>
+            ) : (
+              <div className="space-y-1.5 py-1">
+                <Label className="text-xs font-medium" htmlFor="rdv-suivi-new">Ajouter un RDV de suivi</Label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Input
+                    id="rdv-suivi-new"
+                    type="datetime-local"
+                    className="sm:w-56"
+                    value={newFollowUpInput}
+                    onChange={(e) => setNewFollowUpInput(e.target.value)}
+                  />
+                  <Input
+                    aria-label="Description du RDV de suivi"
+                    value={newFollowUpDescription}
+                    maxLength={FOLLOW_UP_DESCRIPTION_MAX}
+                    placeholder="Description (facultatif)"
+                    onChange={(e) => setNewFollowUpDescription(e.target.value)}
+                  />
+                  <Button type="button" variant="outline" onClick={() => void addFollowUp()} disabled={saving || !newFollowUpInput}>
+                    Ajouter
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={() => setShowAddFollowUp(false)} disabled={saving}>
+                    Annuler
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <DialogFooter className="border-t px-6 py-4">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
@@ -361,13 +472,22 @@ function sortedChanges(history: MeetingChange[] | undefined): MeetingChange[] {
   return [...(history ?? [])].sort((a, b) => a.changedAt.toMillis() - b.changedAt.toMillis())
 }
 
-/** Encadré des reports d'un RDV : anciennes dates et date du changement. */
+/** Encadré des reports d'un RDV, replié par défaut : anciennes dates et date du changement. */
 function ReschedulesNotice({ changes }: { changes: MeetingChange[] }) {
+  const [open, setOpen] = useState(false)
   if (changes.length === 0) return null
   return (
     <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
-      <p className="font-medium">RDV reporté {changes.length} fois</p>
-      <ul className="mt-1 space-y-0.5">
+      <button
+        type="button"
+        className="flex cursor-pointer items-center gap-1 font-medium"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        RDV reporté {changes.length} fois
+        <ChevronDown className={cn('size-3.5 transition-transform', !open && '-rotate-90')} aria-hidden />
+      </button>
+      <ul hidden={!open} className="mt-1 space-y-0.5">
         {changes.map((change) => (
           <li key={change.changedAt.toMillis()}>
             Ancienne date : {formatDateTime(change.previousAt.toDate())} · changé le {formatDateTime(change.changedAt.toDate())}

@@ -71,6 +71,16 @@ service cloud.firestore {
       return v == null || (v is list && v.size() <= 50);
     }
 
+    // Statut d'un RDV (absent ou null : à qualifier)
+    function isOptionalRdvStatus(v) {
+      return v == null || v in ['a_qualifier', 'no_show', 'hors_icp', 'dead', 'bonne', 'a_recontacter', 'qualifie', 'suivi', 'oppy', 'propal'];
+    }
+
+    // Historique des statuts d'un RDV (changement + commentaire)
+    function isOptionalRdvStatusHistory(v) {
+      return v == null || (v is list && v.size() <= 100);
+    }
+
     // RDV de suivi : liste de 20 au maximum (date, compte rendu, date d'ajout)
     function isOptionalFollowUps(v) {
       return v == null || (v is list && v.size() <= 20);
@@ -338,7 +348,10 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'ownerId', 'contactId', 'accountId', 'calledAt', 'calledPhone',
           'outcome', 'notes', 'nextReminderAt', 'meetingAt', 'meetingHistory', 'createdAt', 'editedAt', 'compteRendu', 'followUps',
-          'invitationSentAt'])
+          'invitationSentAt', 'rdvStatus', 'rdvStatusChangedAt', 'rdvStatusHistory'])
+        && isOptionalRdvStatusHistory(request.resource.data.get('rdvStatusHistory', null))
+        && isOptionalRdvStatus(request.resource.data.get('rdvStatus', null))
+        && isOptionalTimestamp(request.resource.data.get('rdvStatusChangedAt', null))
         && isOptionalMeetingHistory(request.resource.data.get('meetingHistory', null))
         && isOptionalFollowUps(request.resource.data.get('followUps', null))
         && request.resource.data.outcome in
