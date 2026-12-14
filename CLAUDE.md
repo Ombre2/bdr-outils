@@ -56,7 +56,9 @@ Avant de dire qu'une modification est terminée : `typecheck`, `test` et `build`
 - Règles : tout est refusé par défaut. Accès réservé aux utilisateurs connectés, Google vérifié et présents dans la liste autorisée. Les données sont accessibles à leur propriétaire.
 - Rôle admin (`allowedUsers/{email}.role == 'admin'`, défini dans la console seulement) : **lecture seule** sur les données de toute l'équipe, pour consultation et tableau de bord. Aucune écriture ni suppression pour l'admin : les règles le refusent et l'interface masque les boutons d'écriture (`teamView` dans `DirectoryProvider`).
 - Annuaire `users/{uid}` : chaque BDR écrit uniquement sa propre entrée (email), l'admin la lit pour afficher le propriétaire. Un BDR ne lit que la sienne.
-- L'historique (`statusHistory`) n'est pas modifiable : création et suppression seulement.
+- Annuaire d'équipe `teamDirectory/{uid}` : emails seulement, lisible par tout utilisateur autorisé, sert à choisir le destinataire d'un transfert. Chaque BDR écrit sa propre entrée ; l'admin n'y figure pas.
+- Transfert de contacts : champ `transferTo` (email du destinataire) sur le contact, ses sous-collections, ses appels, ses actions et son compte. Le destinataire lit ces documents, puis les réclame (`ownerId` = lui) ou refuse. Le compte n'est jamais réclamé : le destinataire en crée une copie. Voir `src/services/transfers.repo.ts`.
+- L'historique (`statusHistory`) n'est pas modifiable : création et suppression seulement, sauf le champ `transferTo` lors d'un transfert.
 - Ne jamais écrire de secret, de token ou de clé d'API dans le code ou dans ce fichier. Ne jamais utiliser `firebase login:ci`.
 
 ## 7. Actions qui demandent une confirmation explicite

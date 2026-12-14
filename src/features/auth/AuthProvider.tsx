@@ -6,6 +6,7 @@ import {
   getAllowlistRole,
   hasVerifiedGoogleSession,
   logout as doLogout,
+  saveTeamDirectoryEntry,
   saveUserDirectoryEntry,
 } from '@/services/auth.service'
 
@@ -58,6 +59,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await saveUserDirectoryEntry(current.uid, current.email)
         } catch {
           // Non bloquant : l'annuaire sera mis à jour à la prochaine connexion
+        }
+        if (role !== ADMIN_ROLE) {
+          // Annuaire de l'équipe : les autres BDR peuvent choisir ce BDR comme destinataire d'un transfert
+          await saveTeamDirectoryEntry(current.uid, current.email).catch(() => undefined)
         }
         setUser(current)
         setIsAdmin(role === ADMIN_ROLE)

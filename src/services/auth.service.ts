@@ -40,6 +40,11 @@ export async function saveUserDirectoryEntry(uid: string, email: string): Promis
   await setDoc(doc(db, 'users', uid), { email: email.trim().toLowerCase(), updatedAt: serverTimestamp() }, { merge: true })
 }
 
+/** Annuaire de l'équipe (emails seulement) : permet aux autres BDR de choisir ce BDR comme destinataire d'un transfert. */
+export async function saveTeamDirectoryEntry(uid: string, email: string): Promise<void> {
+  await setDoc(doc(db, 'teamDirectory', uid), { email: email.trim().toLowerCase(), updatedAt: serverTimestamp() })
+}
+
 export async function logout(): Promise<void> {
   await signOut(auth)
 }

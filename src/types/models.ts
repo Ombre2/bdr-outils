@@ -106,6 +106,7 @@ export interface Account {
   searchName: string
   createdAt: Timestamp
   updatedAt: Timestamp
+  transferTo?: string | null // lisible par ce BDR le temps d'un transfert de contacts
 }
 
 export interface Contact {
@@ -133,6 +134,8 @@ export interface Contact {
   statusChangedAt: Timestamp
   createdAt: Timestamp
   updatedAt: Timestamp
+  transferTo?: string | null // email du BDR destinataire d'un transfert en attente
+  transferFrom?: string | null // email du BDR qui a demandé le transfert
 }
 
 export interface Call {
@@ -155,6 +158,7 @@ export interface Call {
   rdvStatusHistory?: RdvStatusChange[] // chaque changement de statut du RDV, avec son commentaire
   createdAt: Timestamp
   editedAt?: Timestamp | null // dernière correction
+  transferTo?: string | null
 }
 
 /** RDV de suivi d'un premier RDV : sa date et son propre compte rendu. */
@@ -191,6 +195,7 @@ export interface Activity {
   occurredAt: Timestamp
   notes: string | null
   createdAt: Timestamp
+  transferTo?: string | null
 }
 
 export interface CadenceStep {
@@ -218,6 +223,7 @@ export interface StatusChange {
   reason: string | null
   changedAt: Timestamp
   createdAt: Timestamp
+  transferTo?: string | null
 }
 
 export interface ContactEmail {
@@ -228,6 +234,7 @@ export interface ContactEmail {
   isPrimary: boolean
   createdAt: Timestamp
   updatedAt: Timestamp
+  transferTo?: string | null
 }
 
 export interface Phone {
@@ -239,4 +246,5 @@ export interface Phone {
   isPrimary: boolean
   createdAt: Timestamp
   updatedAt: Timestamp
+  transferTo?: string | null
 }

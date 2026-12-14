@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react'
-import { Download, Loader2, PhoneCall, Plus } from 'lucide-react'
+import { Download, Loader2, PhoneCall, Plus, Send } from 'lucide-react'
 import { useNavigate } from 'react-router'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -30,6 +30,9 @@ import { contactsCsv, groupCallsByContact } from '@/lib/csv-export'
 import { listCallsBetween, listTeamCallsBetween } from '@/services/calls.repo'
 import { useCsvDownload } from '@/components/useCsvDownload'
 import { rdvStatusOf } from '@/lib/rdv-status'
+import { IncomingTransfers } from '@/features/transfers/IncomingTransfers'
+import { TransferDialog } from '@/features/transfers/TransferDialog'
+import { cancelTransfer } from '@/services/transfers.repo'
 
 export function ContactsPage() {
   const { contacts, accountById, phones, phonesOf, emailsOf, cadenceById, loading, refresh, teamView, ownerEmail, owners: teamOwners } = useDirectory()
@@ -47,6 +50,7 @@ export function ContactsPage() {
   const accountSort = storedSort === 'desc' ? 'desc' : 'asc'
   const hideUpcoming = flag('masquer') // masque les contacts avec un RDV encore à venir
   const hidePlanned = flag('planifies') // masque les contacts déjà planifiés pour aujourd'hui ou demain (ou en retard)
+  const hideTransfers = flag('transferts') // masque les contacts en attente de transfert vers un autre BDR
   const filter = text('q')
   // Filtres à choix multiples : liste vide = pas de filtre
   const statuses = list('statut')
@@ -58,6 +62,7 @@ export function ContactsPage() {
   const owners = list('proprietaire')
   const setHideUpcoming = (v: boolean) => update({ masquer: v ? '1' : null })
   const setHidePlanned = (v: boolean) => update({ planifies: v ? '1' : null })
+  const setHideTransfers = (v: boolean) => update({ transferts: v ? '1' : null })
   const setFilter = (v: string) => update({ q: v })
   const setStatuses = (v: string[]) => update({ statut: v })
   const setPriorities = (v: string[]) => update({ priorite: v })
@@ -69,6 +74,8 @@ export function ContactsPage() {
   // Sélection pour planifier une session d'appels : l'ordre de sélection = ordre d'appel
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [planning, setPlanning] = useState(false)
+  const [transferring, setTransferring] = useState(false) // fenêtre de transfert ouverte
+  const [cancelling, setCancelling] = useState(false)
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<number>(50)
 
@@ -113,6 +120,7 @@ export function ContactsPage() {
         if (key && accountsWithUpcomingRdv.has(key)) return false // un collègue du même compte a un RDV à venir
       }
       if (hidePlanned && c.nextReminderAt && c.nextReminderAt.toMillis() <= endOfTomorrow(now).getTime()) return false // déjà dans Ma Journée
+      if (hideTransfers && c.transferTo) return false
       if (statuses.length > 0 && !statuses.includes(c.status)) return false
       if (priorities.length > 0 && !priorities.includes(contactPriority(c))) return false
       if (countries.length > 0 && !(c.country && countries.includes(c.country))) return false
@@ -129,7 +137,7 @@ export function ContactsPage() {
       )
       return (q !== '' && haystack.includes(q)) || (phoneMatchIds?.has(c.id) ?? false)
     })
-  }, [contacts, filter, statuses, priorities, countries, sources, industries, owners, phoneMatchIds, accountById, hideUpcoming, hidePlanned, rdvByContact, now, accountsWithUpcomingRdv, accountKeyOf])
+  }, [contacts, filter, statuses, priorities, countries, sources, industries, owners, phoneMatchIds, accountById, hideUpcoming, hidePlanned, hideTransfers, rdvByContact, now, accountsWithUpcomingRdv, accountKeyOf])
 
   // Tri par compte : les contacts d'un même compte se suivent. Sans compte : en bas de liste.
   const sortedRows = useMemo(() => {
@@ -145,6 +153,8 @@ export function ContactsPage() {
       )
     })
   }, [rows, accountById, accountSort])
+
+  const pendingCount = useMemo(() => contacts.filter((c) => c.transferTo).length, [contacts])
 
   const ownerOptions = useMemo(() => teamOwners.map((o) => ({ value: o.id, label: o.label })), [teamOwners])
 
@@ -167,10 +177,10 @@ export function ContactsPage() {
       ),
     [contacts, accountById],
   )
-  const filtersActive = Boolean(filter || statuses.length || priorities.length || countries.length || sources.length || industries.length || owners.length || hideUpcoming || hidePlanned)
+  const filtersActive = Boolean(filter || statuses.length || priorities.length || countries.length || sources.length || industries.length || owners.length || hideUpcoming || hidePlanned || hideTransfers)
 
   function resetFilters() {
-    update({ q: null, statut: null, priorite: null, pays: null, source: null, industrie: null, proprietaire: null, masquer: null, planifies: null })
+    update({ q: null, statut: null, priorite: null, pays: null, source: null, industrie: null, proprietaire: null, masquer: null, planifies: null, transferts: null })
     setPage(1)
   }
 
@@ -215,6 +225,18 @@ export function ContactsPage() {
     setSelectedIds((ids) => (ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id]))
   }
 
+  // Tous les contacts de la liste filtrée (toutes les pages), dans l'ordre affiché
+  const allFilteredSelected = sortedRows.length > 0 && sortedRows.every((c) => selectedIds.includes(c.id))
+  const someFilteredSelected = sortedRows.some((c) => selectedIds.includes(c.id))
+  function toggleAllFiltered() {
+    if (allFilteredSelected) {
+      const filtered = new Set(sortedRows.map((c) => c.id))
+      setSelectedIds((ids) => ids.filter((id) => !filtered.has(id)))
+    } else {
+      setSelectedIds((ids) => [...ids, ...sortedRows.map((c) => c.id).filter((id) => !ids.includes(id))])
+    }
+  }
+
   async function planSession(day: 'today' | 'tomorrow') {
     const byId = new Map(contacts.map((c) => [c.id, c] as const))
     const chosen = selectedIds.map((id) => byId.get(id)).filter((c): c is Contact => !!c)
@@ -232,6 +254,27 @@ export function ContactsPage() {
       toast.error('Planification impossible. Réessayez.')
     } finally {
       setPlanning(false)
+    }
+  }
+
+  const selectedContacts = useMemo(() => {
+    const byId = new Map(contacts.map((c) => [c.id, c] as const))
+    return selectedIds.map((id) => byId.get(id)).filter((c): c is Contact => !!c)
+  }, [contacts, selectedIds])
+  const selectedPending = selectedContacts.filter((c) => c.transferTo)
+
+  async function cancelSelectedTransfers() {
+    if (!user || selectedPending.length === 0) return
+    setCancelling(true)
+    try {
+      await cancelTransfer(user.uid, selectedPending, contacts)
+      toast.success(`Transfert annulé pour ${selectedPending.length} contact(s).`)
+      setSelectedIds([])
+    } catch {
+      toast.error('Annulation impossible pour une partie des contacts. Réessayez.')
+    } finally {
+      setCancelling(false)
+      await refresh()
     }
   }
 
@@ -362,12 +405,29 @@ export function ContactsPage() {
             {hidePlanned ? 'Contacts déjà planifiés masqués' : 'Masquer les contacts déjà planifiés'}
           </Button>
         )}
+        {!teamView && pendingCount > 0 && (
+          <Button
+            variant={hideTransfers ? 'default' : 'outline'}
+            size="sm"
+            aria-pressed={hideTransfers}
+            onClick={() => {
+              setHideTransfers(!hideTransfers)
+              setPage(1)
+            }}
+          >
+            {hideTransfers
+              ? `Contacts en attente de transfert masqués (${pendingCount})`
+              : `Masquer les contacts en attente de transfert (${pendingCount})`}
+          </Button>
+        )}
         {filtersActive && (
           <Button variant="ghost" size="sm" onClick={resetFilters}>
             Réinitialiser
           </Button>
         )}
       </div>
+
+      <IncomingTransfers />
 
       {!teamView && selectedIds.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-md border border-primary/40 bg-accent/40 px-3 py-2 text-sm">
@@ -380,7 +440,17 @@ export function ContactsPage() {
             <Button size="sm" variant="outline" onClick={() => void planSession('tomorrow')} disabled={planning}>
               Planifier demain
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setSelectedIds([])} disabled={planning}>
+            <Button size="sm" variant="outline" onClick={() => setTransferring(true)} disabled={planning || cancelling}>
+              <Send className="size-4" aria-hidden />
+              Transférer à un BDR
+            </Button>
+            {selectedPending.length > 0 && (
+              <Button size="sm" variant="outline" onClick={() => void cancelSelectedTransfers()} disabled={planning || cancelling}>
+                {cancelling && <Loader2 className="size-4 animate-spin" aria-hidden />}
+                Annuler le transfert ({selectedPending.length})
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => setSelectedIds([])} disabled={planning || cancelling}>
               Vider
             </Button>
           </div>
@@ -391,7 +461,17 @@ export function ContactsPage() {
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
-              {!teamView && <TableHead className="w-12">Ordre</TableHead>}
+              {!teamView && (
+                <TableHead className="w-12">
+                  <Checkbox
+                    checked={allFilteredSelected ? true : someFilteredSelected ? 'indeterminate' : false}
+                    onCheckedChange={toggleAllFiltered}
+                    disabled={sortedRows.length === 0}
+                    aria-label={`Sélectionner les ${sortedRows.length} contact(s) de la liste filtrée`}
+                    title={`Sélectionner les ${sortedRows.length} contact(s) de la liste filtrée (toutes les pages)`}
+                  />
+                </TableHead>
+              )}
               <TableHead>Contact</TableHead>
               <TableHead className="hidden md:table-cell">
                 <button
@@ -469,6 +549,11 @@ export function ContactsPage() {
                       </p>
                     )}
                     {accountName && <p className="truncate text-xs text-muted-foreground md:hidden">{accountName}</p>}
+                    {!teamView && c.transferTo && (
+                      <Badge variant="outline" className="mt-1 font-normal" title="Transfert en attente d’acceptation">
+                        Transfert en attente · {c.transferTo}
+                      </Badge>
+                    )}
                     {rdvByContact.has(c.id) && (
                       <Badge className="mt-1 font-normal" title="Un RDV a déjà été pris avec ce contact">
                         RDV déjà pris · {formatDateTime(rdvByContact.get(c.id)!)}
@@ -570,6 +655,16 @@ export function ContactsPage() {
           }}
         />
       )}
+
+      <TransferDialog
+        open={transferring}
+        onOpenChange={setTransferring}
+        contacts={selectedContacts}
+        onDone={() => {
+          setSelectedIds([])
+          void refresh()
+        }}
+      />
 
       <ContactDialog
         open={creating}

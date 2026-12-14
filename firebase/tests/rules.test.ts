@@ -15,9 +15,11 @@ import {
   doc,
   getDoc,
   getDocs,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
@@ -769,5 +771,215 @@ describe('Annuaire users (propriétaire affiché à l’admin)', () => {
       await setDoc(doc(ctx.firestore(), 'users', BDR_A.uid), { email: BDR_A.email, updatedAt: Timestamp.now() })
     })
     await assertFails(deleteDoc(doc(ctxFor(BDR_A), 'users', BDR_A.uid)))
+  })
+})
+
+describe('Transfert de contacts entre BDR', () => {
+  const BDR_C = { uid: 'uid-bdr-c', email: 'bdr.c@example.com' }
+
+  // Contact c1 de BDR_A avec un numéro, un email, un historique, un appel et une action
+  async function seedLinked(transferTo: string | null = null) {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore()
+      await setDoc(doc(db, 'allowedUsers', BDR_C.email), { role: 'bdr' })
+      const t = transferTo ? { transferTo } : {}
+      if (transferTo) await updateDoc(doc(db, 'contacts', 'c1'), { transferTo, transferFrom: BDR_A.email })
+      await setDoc(doc(db, 'contacts', 'c1', 'phones', 'p1'), {
+        ownerId: BDR_A.uid, number: '+2250700000000', label: 'Mobile', isPrimary: true,
+        createdAt: Timestamp.now(), updatedAt: Timestamp.now(), ...t,
+      })
+      await setDoc(doc(db, 'contacts', 'c1', 'emails', 'e1'), {
+        ownerId: BDR_A.uid, address: 'awa@acme.example', isPrimary: true,
+        createdAt: Timestamp.now(), updatedAt: Timestamp.now(), ...t,
+      })
+      await setDoc(doc(db, 'contacts', 'c1', 'statusHistory', 'h1'), {
+        ownerId: BDR_A.uid, fromStatus: null, toStatus: 'Cold', reason: null,
+        changedAt: Timestamp.now(), createdAt: Timestamp.now(), ...t,
+      })
+      await setDoc(doc(db, 'calls', 'call1'), {
+        ownerId: BDR_A.uid, contactId: 'c1', accountId: 'a1', calledAt: Timestamp.now(), calledPhone: null,
+        outcome: 'NPR', notes: null, nextReminderAt: null, createdAt: Timestamp.now(), ...t,
+      })
+      await setDoc(doc(db, 'activities', 'act1'), {
+        ownerId: BDR_A.uid, contactId: 'c1', accountId: 'a1', type: 'Autre', occurredAt: Timestamp.now(),
+        notes: null, createdAt: Timestamp.now(), ...t,
+      })
+    })
+  }
+
+  const linkedPaths = [
+    ['contacts', 'c1', 'phones', 'p1'],
+    ['contacts', 'c1', 'emails', 'e1'],
+    ['contacts', 'c1', 'statusHistory', 'h1'],
+    ['calls', 'call1'],
+    ['activities', 'act1'],
+  ] as const
+
+  it('le propriétaire demande le transfert vers un BDR autorisé', async () => {
+    await seedLinked()
+    const db = ctxFor(BDR_A)
+    for (const p of linkedPaths) await assertSucceeds(updateDoc(doc(db, p.join('/')), { transferTo: BDR_B.email }))
+    await assertSucceeds(
+      updateDoc(doc(db, 'contacts', 'c1'), { transferTo: BDR_B.email, transferFrom: BDR_A.email, updatedAt: serverTimestamp() }),
+    )
+  })
+
+  it('refuse un destinataire inconnu, l’admin ou soi-même', async () => {
+    await seedLinked()
+    const db = ctxFor(BDR_A)
+    const req = (to: string) => updateDoc(doc(db, 'contacts', 'c1'), { transferTo: to, transferFrom: BDR_A.email, updatedAt: serverTimestamp() })
+    await assertFails(req('inconnu@example.com'))
+    await assertFails(req(ADMIN.email))
+    await assertFails(req(BDR_A.email))
+  })
+
+  it('refuse un transferFrom qui n’est pas l’expéditeur', async () => {
+    await seedLinked()
+    await assertFails(
+      updateDoc(doc(ctxFor(BDR_A), 'contacts', 'c1'), { transferTo: BDR_B.email, transferFrom: BDR_C.email, updatedAt: serverTimestamp() }),
+    )
+  })
+
+  it('un autre BDR ne peut pas demander le transfert du contact', async () => {
+    await seedLinked()
+    await assertFails(
+      updateDoc(doc(ctxFor(BDR_B), 'contacts', 'c1'), { transferTo: BDR_B.email, transferFrom: BDR_B.email, updatedAt: serverTimestamp() }),
+    )
+  })
+
+  it('une mise à jour ordinaire ne peut pas poser de transfert', async () => {
+    await seedLinked()
+    await assertFails(
+      updateDoc(doc(ctxFor(BDR_A), 'contacts', 'c1'), { firstName: 'Aminata', transferTo: BDR_B.email, transferFrom: BDR_A.email, updatedAt: serverTimestamp() }),
+    )
+  })
+
+  it('le destinataire lit les données en attente, un tiers non', async () => {
+    await seedLinked(BDR_B.email)
+    const b = ctxFor(BDR_B)
+    await assertSucceeds(getDocs(query(collection(b, 'contacts'), where('transferTo', '==', BDR_B.email))))
+    await assertSucceeds(getDocs(query(collectionGroup(b, 'phones'), where('transferTo', '==', BDR_B.email))))
+    await assertSucceeds(getDocs(query(collectionGroup(b, 'emails'), where('transferTo', '==', BDR_B.email))))
+    await assertSucceeds(getDocs(query(collectionGroup(b, 'statusHistory'), where('transferTo', '==', BDR_B.email))))
+    await assertSucceeds(getDocs(query(collection(b, 'calls'), where('transferTo', '==', BDR_B.email))))
+    await assertSucceeds(getDocs(query(collection(b, 'activities'), where('transferTo', '==', BDR_B.email))))
+    await assertFails(getDoc(doc(ctxFor(BDR_C), 'contacts', 'c1')))
+    await assertFails(getDocs(query(collection(ctxFor(BDR_C), 'calls'), where('transferTo', '==', BDR_B.email))))
+  })
+
+  it('le destinataire accepte : il devient propriétaire de tout', async () => {
+    await seedLinked(BDR_B.email)
+    const b = ctxFor(BDR_B)
+    for (const p of linkedPaths) {
+      const extra = p[0] === 'calls' || p[0] === 'activities' ? { accountId: null } : {}
+      await assertSucceeds(updateDoc(doc(b, p.join('/')), { ownerId: BDR_B.uid, transferTo: null, ...extra }))
+    }
+    await assertSucceeds(
+      updateDoc(doc(b, 'contacts', 'c1'), {
+        ownerId: BDR_B.uid, transferTo: null, transferFrom: null, accountId: null,
+        cadenceId: null, cadenceStartedAt: null, cadenceStep: 0, updatedAt: serverTimestamp(),
+      }),
+    )
+    await assertSucceeds(getDoc(doc(b, 'contacts', 'c1')))
+    await assertFails(getDoc(doc(ctxFor(BDR_A), 'contacts', 'c1')))
+  })
+
+  it('le destinataire ne peut rien modifier d’autre en acceptant', async () => {
+    await seedLinked(BDR_B.email)
+    const b = ctxFor(BDR_B)
+    await assertFails(updateDoc(doc(b, 'calls', 'call1'), { ownerId: BDR_B.uid, transferTo: null, notes: 'modifié' }))
+    await assertFails(
+      updateDoc(doc(b, 'contacts', 'c1'), { ownerId: BDR_B.uid, transferTo: null, transferFrom: null, firstName: 'Autre', updatedAt: serverTimestamp() }),
+    )
+    // Il ne peut pas non plus donner la propriété à quelqu'un d'autre
+    await assertFails(updateDoc(doc(b, 'contacts', 'c1', 'phones', 'p1'), { ownerId: BDR_C.uid, transferTo: null }))
+  })
+
+  it('un tiers ne peut pas réclamer un transfert qui ne lui est pas destiné', async () => {
+    await seedLinked(BDR_B.email)
+    await assertFails(updateDoc(doc(ctxFor(BDR_C), 'calls', 'call1'), { ownerId: BDR_C.uid, transferTo: null, accountId: null }))
+    await assertFails(
+      updateDoc(doc(ctxFor(BDR_C), 'contacts', 'c1'), {
+        ownerId: BDR_C.uid, transferTo: null, transferFrom: null, accountId: null,
+        cadenceId: null, cadenceStartedAt: null, cadenceStep: 0, updatedAt: serverTimestamp(),
+      }),
+    )
+  })
+
+  it('le destinataire refuse : le contact reste chez l’expéditeur', async () => {
+    await seedLinked(BDR_B.email)
+    const b = ctxFor(BDR_B)
+    for (const p of linkedPaths) await assertSucceeds(updateDoc(doc(b, p.join('/')), { transferTo: null }))
+    await assertSucceeds(updateDoc(doc(b, 'contacts', 'c1'), { transferTo: null, transferFrom: null }))
+    await assertSucceeds(getDoc(doc(ctxFor(BDR_A), 'contacts', 'c1')))
+    await assertFails(getDoc(doc(b, 'contacts', 'c1')))
+  })
+
+  it('l’expéditeur annule sa demande', async () => {
+    await seedLinked(BDR_B.email)
+    const a = ctxFor(BDR_A)
+    await assertSucceeds(updateDoc(doc(a, 'contacts', 'c1'), { transferTo: null, transferFrom: null, updatedAt: serverTimestamp() }))
+    for (const p of linkedPaths) await assertSucceeds(updateDoc(doc(a, p.join('/')), { transferTo: null }))
+  })
+
+  it('l’admin ne peut pas réclamer un transfert', async () => {
+    await seedLinked(ADMIN.email)
+    await assertFails(updateDoc(doc(ctxFor(ADMIN), 'calls', 'call1'), { ownerId: ADMIN.uid, transferTo: null, accountId: null }))
+  })
+})
+
+describe('Transfert : copie du compte', () => {
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'accounts', 'a1'), {
+        ...validAccount(BDR_A.uid),
+        createdAt: Timestamp.now(),
+        updatedAt: Timestamp.now(),
+      })
+    })
+  })
+
+  it('le propriétaire ouvre le compte au destinataire, qui le lit et en fait sa copie', async () => {
+    await assertFails(getDoc(doc(ctxFor(BDR_B), 'accounts', 'a1')))
+    await assertSucceeds(updateDoc(doc(ctxFor(BDR_A), 'accounts', 'a1'), { transferTo: BDR_B.email }))
+    await assertSucceeds(getDoc(doc(ctxFor(BDR_B), 'accounts', 'a1')))
+    await assertSucceeds(setDoc(doc(ctxFor(BDR_B), 'accounts', 'a1-copie'), validAccount(BDR_B.uid)))
+  })
+
+  it('le destinataire ferme la lecture mais ne peut ni réclamer ni modifier le compte', async () => {
+    await assertSucceeds(updateDoc(doc(ctxFor(BDR_A), 'accounts', 'a1'), { transferTo: BDR_B.email }))
+    const b = ctxFor(BDR_B)
+    await assertFails(updateDoc(doc(b, 'accounts', 'a1'), { ownerId: BDR_B.uid, transferTo: null }))
+    await assertFails(updateDoc(doc(b, 'accounts', 'a1'), { name: 'Autre', transferTo: null }))
+    await assertSucceeds(updateDoc(doc(b, 'accounts', 'a1'), { transferTo: null }))
+    await assertFails(getDoc(doc(b, 'accounts', 'a1')))
+  })
+
+  it('un autre BDR ne peut pas ouvrir le compte', async () => {
+    await assertFails(updateDoc(doc(ctxFor(BDR_B), 'accounts', 'a1'), { transferTo: BDR_B.email }))
+  })
+})
+
+describe('Annuaire de l’équipe (destinataire d’un transfert)', () => {
+  const entry = (email: string) => ({ email, updatedAt: serverTimestamp() })
+
+  it('un BDR écrit sa propre entrée et lit celles des autres', async () => {
+    await assertSucceeds(setDoc(doc(ctxFor(BDR_A), 'teamDirectory', BDR_A.uid), entry(BDR_A.email)))
+    await assertSucceeds(getDocs(collection(ctxFor(BDR_B), 'teamDirectory')))
+  })
+
+  it('refuse l’entrée d’un autre, un autre email ou un champ en plus', async () => {
+    await assertFails(setDoc(doc(ctxFor(BDR_A), 'teamDirectory', BDR_B.uid), entry(BDR_B.email)))
+    await assertFails(setDoc(doc(ctxFor(BDR_A), 'teamDirectory', BDR_A.uid), entry(BDR_B.email)))
+    await assertFails(setDoc(doc(ctxFor(BDR_A), 'teamDirectory', BDR_A.uid), { ...entry(BDR_A.email), role: 'admin' }))
+  })
+
+  it('l’admin n’y figure pas', async () => {
+    await assertFails(setDoc(doc(ctxFor(ADMIN), 'teamDirectory', ADMIN.uid), entry(ADMIN.email)))
+  })
+
+  it('refuse la lecture hors liste blanche', async () => {
+    const intrus = { uid: 'uid-intrus', email: 'intrus@example.com' }
+    await assertFails(getDocs(collection(ctxFor(intrus), 'teamDirectory')))
   })
 })

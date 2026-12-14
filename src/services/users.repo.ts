@@ -1,4 +1,4 @@
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, serverTimestamp, setDoc } from 'firebase/firestore'
 import { DEFAULT_DAILY_CALL_GOAL, MAX_DAILY_CALL_GOAL, MIN_DAILY_CALL_GOAL } from '@/lib/daily-goal'
 import { db } from '@/services/firebase'
 
@@ -9,6 +9,15 @@ export async function getDailyCallGoal(uid: string): Promise<number> {
   const snap = await getDoc(doc(db, 'users', uid))
   const goal: unknown = snap.exists() ? snap.data().dailyCallGoal : undefined
   return typeof goal === 'number' ? goal : DEFAULT_DAILY_CALL_GOAL
+}
+
+/** Emails des BDR de l'équipe (ceux qui se sont connectés au moins une fois), triés. */
+export async function listTeamEmails(): Promise<string[]> {
+  const snap = await getDocs(collection(db, 'teamDirectory'))
+  return snap.docs
+    .map((d) => d.data().email)
+    .filter((e): e is string => typeof e === 'string' && e.length > 0)
+    .sort((a, b) => a.localeCompare(b, 'fr'))
 }
 
 /** Enregistre l'objectif dans l'entrée users/{uid}, sans toucher à l'email. */
