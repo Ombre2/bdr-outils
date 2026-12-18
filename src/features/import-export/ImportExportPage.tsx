@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { Loader2, X } from 'lucide-react'
+import { Copy, Loader2, X } from 'lucide-react'
 import Papa from 'papaparse'
 import { saveAs } from 'file-saver'
 import { toast } from 'sonner'
@@ -27,6 +27,7 @@ import {
 } from '@/lib/csv-import'
 import { accountsCsv, callsCsv, contactsCsv, groupCallsByContact, importTemplateCsv, utf16le } from '@/lib/csv-export'
 import { COUNTRIES } from '@/lib/geo'
+import { claudeImportPrompt } from '@/lib/import-prompt'
 import { normalizeText } from '@/lib/text'
 import { PERIOD_KEYS, PERIOD_LABELS, periodRange, type PeriodKey } from '@/lib/period'
 import { runImport } from '@/services/import.service'
@@ -230,6 +231,15 @@ function ImportPanel() {
     }
   }
 
+  async function copyPrompt() {
+    try {
+      await navigator.clipboard.writeText(claudeImportPrompt())
+      toast.success('Prompt copié. Collez-le dans Claude avec votre fichier.')
+    } catch {
+      toast.error('Copie impossible. Ouvrez « Voir le prompt » et copiez le texte manuellement.')
+    }
+  }
+
   function downloadTemplate() {
     saveAs(new Blob([utf16le(importTemplateCsv())], { type: 'text/csv;charset=utf-16le' }), 'modele-import-contacts.csv')
   }
@@ -277,6 +287,25 @@ function ImportPanel() {
           <p className="text-xs text-muted-foreground">
             Les colonnes sont reconnues automatiquement à partir de leurs en-têtes. Vous pouvez corriger la correspondance avant l'import. * : obligatoire.
           </p>
+        </div>
+
+        <div className="max-w-3xl space-y-3 rounded-md border border-border p-4 xl:max-w-none">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-sm font-medium">Préparer un fichier avec Claude</h2>
+            <Button variant="outline" size="sm" onClick={() => void copyPrompt()}>
+              <Copy className="size-4" aria-hidden />
+              Copier le prompt
+            </Button>
+          </div>
+          <ol className="list-decimal space-y-1 pl-5 text-sm text-muted-foreground">
+            <li>Copiez le prompt et collez-le une fois au début d'une conversation Claude.</li>
+            <li>Joignez votre fichier (export CRM, LinkedIn, liste de salon…). Claude vous demande sa Source et vérifie la correspondance des colonnes avec vous.</li>
+            <li>Importez ici le fichier CSV qu'il vous rend. Pour un autre fichier, continuez dans la même conversation.</li>
+          </ol>
+          <details className="text-sm">
+            <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Voir le prompt</summary>
+            <pre className="mt-2 max-h-80 overflow-auto rounded-md bg-muted p-3 text-xs whitespace-pre-wrap">{claudeImportPrompt()}</pre>
+          </details>
         </div>
       </div>
     )
