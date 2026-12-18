@@ -13,6 +13,7 @@ export const COUNTRIES: CountryOption[] = [
   { code: 'CM', name: 'Cameroun', timezone: 'Africa/Douala' },
   { code: 'BF', name: 'Burkina Faso', timezone: 'Africa/Ouagadougou' },
   { code: 'ML', name: 'Mali', timezone: 'Africa/Bamako' },
+  { code: 'NE', name: 'Niger', timezone: 'Africa/Niamey' },
   { code: 'BJ', name: 'Bénin', timezone: 'Africa/Porto-Novo' },
   { code: 'TG', name: 'Togo', timezone: 'Africa/Lome' },
   { code: 'GN', name: 'Guinée', timezone: 'Africa/Conakry' },

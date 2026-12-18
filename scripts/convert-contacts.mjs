@@ -31,7 +31,7 @@ const reportPath = args.report ?? args.input.replace(/\.csv$/i, '') + '-rejets.c
 // ---------------------------------------------------------------- pays (même liste que l'application, src/lib/geo.ts)
 const COUNTRIES = [
   ['MG', 'Madagascar'], ['CI', "Côte d'Ivoire"], ['SN', 'Sénégal'], ['CM', 'Cameroun'], ['BF', 'Burkina Faso'],
-  ['ML', 'Mali'], ['BJ', 'Bénin'], ['TG', 'Togo'], ['GN', 'Guinée'], ['GA', 'Gabon'], ['MU', 'Maurice'],
+  ['ML', 'Mali'], ['NE', 'Niger'], ['BJ', 'Bénin'], ['TG', 'Togo'], ['GN', 'Guinée'], ['GA', 'Gabon'], ['MU', 'Maurice'],
   ['RE', 'La Réunion'], ['MA', 'Maroc'], ['TN', 'Tunisie'], ['DZ', 'Algérie'], ['FR', 'France'], ['BE', 'Belgique'],
   ['CH', 'Suisse'], ['LU', 'Luxembourg'], ['DE', 'Allemagne'], ['GB', 'Royaume-Uni'], ['CA', 'Canada'],
   ['US', 'États-Unis'], ['GH', 'Ghana'], ['ZA', 'Afrique du Sud'], ['MT', 'Malte'], ['NL', 'Pays-Bas'],
