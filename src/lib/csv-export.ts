@@ -49,9 +49,11 @@ export function utf16le(text: string): Uint8Array<ArrayBuffer> {
 
 /** En-têtes du modèle d'import, dans l'ordre. Les exemples utilisent des données fictives. */
 export const IMPORT_TEMPLATE_HEADERS = [
+  'Source',
   'Prénom',
   'Nom',
   'Poste',
+  'Profil LinkedIn',
   'Email',
   'Téléphone',
   'Mobile',
@@ -61,29 +63,29 @@ export const IMPORT_TEMPLATE_HEADERS = [
   'Headcount',
   'Pays entreprise',
   'Ville entreprise',
-  'Source',
   'Statut',
   'Priorité',
   'Pays',
   'Ville',
+  'Fuseau horaire',
   'Description contact',
   'Description entreprise',
 ]
 
 const IMPORT_TEMPLATE_ROWS: Cell[][] = [
   [
-    'Awa', 'Koné', 'DRH', 'awa.kone@exemple.com ; awa.perso@exemple.com', '+261 34 12 345 67 : +261 32 52 82 013', '',
-    'Acme Exemple', 'https://acme-exemple.com', 'Logiciel', '11-50', 'Madagascar', 'Antananarivo', 'Salon 2026', 'Cold', 'P0', 'Madagascar', 'Antananarivo',
+    'Salon 2026', 'Awa', 'Koné', 'DRH', 'https://www.linkedin.com/in/awa-kone-exemple', 'awa.kone@exemple.com ; awa.perso@exemple.com', '+261 34 12 345 67 : +261 32 52 82 013', '',
+    'Acme Exemple', 'https://acme-exemple.com', 'Logiciel', headcountCell('11-50'), 'Madagascar', 'Antananarivo', 'Cold', 'P0', 'Madagascar', 'Antananarivo', '',
     'Rencontrée au salon, intéressée par une démo', 'Éditeur de logiciels RH',
   ],
   [
-    'Jean', 'Rakoto', 'Directeur achats', 'jean.rakoto@beta-exemple.mg', '034 22 345 67', '',
-    'Beta Exemple', 'beta-exemple.mg', 'Distribution', '201-500', 'Madagascar', 'Antananarivo', '', 'En cours', 'P1', 'Madagascar', 'Antananarivo',
+    'Prospection LinkedIn', 'Jean', 'Rakoto', 'Directeur achats', '', 'jean.rakoto@beta-exemple.mg', '034 22 345 67', '',
+    'Beta Exemple', 'beta-exemple.mg', 'Distribution', headcountCell('201-500'), 'Madagascar', 'Antananarivo', 'En cours', 'P1', 'Madagascar', 'Antananarivo', 'Indian/Antananarivo',
     'Rappeler après le budget', 'Distributeur régional',
   ],
   [
-    'Sara', 'Diop', '', 'sara.diop@gamma-exemple.sn', '', '+261 32 52 82 014',
-    'Gamma Exemple', '', '', '', 'Madagascar', '', 'Liste LinkedIn', 'Qualifié', '', 'Sénégal', 'Dakar',
+    'Liste LinkedIn', 'Sara', 'Diop', '', 'linkedin.com/in/sara-diop-exemple', 'sara.diop@gamma-exemple.sn', '', '+261 32 52 82 014',
+    'Gamma Exemple', '', '', '', 'Madagascar', '', 'Qualifié', '', 'Sénégal', 'Dakar', 'Africa/Dakar',
     '', '',
   ],
 ]
@@ -96,6 +98,11 @@ export function importTemplateCsv(): string {
 /** Date d'un champ Timestamp, vide si absente. */
 function dateCell(ts: { toDate(): Date } | null | undefined): string {
   return ts ? formatDateTime(ts.toDate()) : ''
+}
+
+/** Plage « 11-50 » écrite avec un tiret long (« 11–50 ») : sinon Excel la transforme en date (« Nov-50 »). */
+function headcountCell(value: string | null | undefined): string {
+  return (value ?? '').replace(/-/g, '\u2013')
 }
 
 /**
@@ -203,7 +210,7 @@ export function contactsCsv(contacts: Contact[], lookups: ContactsCsvLookups): s
       account?.name ?? c.accountName ?? '',
       account?.website,
       account?.industry,
-      account?.headcount,
+      headcountCell(account?.headcount),
       account?.country,
       account?.city,
       c.firstName,
@@ -278,7 +285,7 @@ export function accountsCsv(accounts: Account[], lookups: AccountsCsvLookups): s
       a.name,
       a.website,
       a.industry,
-      a.headcount,
+      headcountCell(a.headcount),
       a.source,
       a.country,
       a.city,

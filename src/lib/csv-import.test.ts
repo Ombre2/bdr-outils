@@ -6,9 +6,9 @@ import {
   isMappingValid,
   mappingWarnings,
   mergeAccounts,
+  parseHeadcount,
   parsePriority,
   planImport,
-  splitFullName,
   type Mapping,
 } from '@/lib/csv-import'
 import { neutralizeFormula } from '@/lib/text'
@@ -40,14 +40,15 @@ const opts = {
   existingAccountKeys: new Set<string>(),
 }
 
-const base = { Prénom: 'Awa', Nom: 'Koné', Téléphone: '', Mobile: '', Email: '', Entreprise: 'Entreprise Test' }
+const base = { Prénom: 'Awa', Nom: 'Koné', Téléphone: '', Mobile: '', Email: '', Entreprise: 'Entreprise Test', Source: 'Salon 2026' }
 
 describe('correspondance', () => {
-  it('exige un nom (complet ou prénom + nom)', () => {
+  it('exige un prénom, un nom, une entreprise et une source', () => {
     expect(isMappingValid(EMPTY_MAPPING)).toBe(false)
     expect(isMappingValid({ fields: { firstName: 'A' }, phones: [], emails: [] })).toBe(false)
-    expect(isMappingValid({ fields: { firstName: 'A', lastName: 'B' }, phones: [], emails: [] })).toBe(true)
-    expect(isMappingValid({ fields: { fullName: 'Nom' }, phones: [], emails: [] })).toBe(true)
+    expect(isMappingValid({ fields: { firstName: 'A', lastName: 'B' }, phones: [], emails: [] })).toBe(false)
+    expect(isMappingValid({ fields: { firstName: 'A', lastName: 'B', accountName: 'C' }, phones: [], emails: [] })).toBe(false)
+    expect(isMappingValid({ fields: { firstName: 'A', lastName: 'B', accountName: 'C', source: 'D' }, phones: [], emails: [] })).toBe(true)
   })
 
   it('détecte automatiquement le format de votre fichier', () => {
@@ -56,8 +57,8 @@ describe('correspondance', () => {
       'state', 'zip', 'country', 'industry', 'website', 'favorite_agent',
     ]
     const m = detectMapping(headers)
-    expect(m.fields.fullName).toBe('name')
     expect(m.fields.firstName).toBeUndefined()
+    expect(m.fields.lastName).toBeUndefined()
     expect(m.fields.title).toBe('title')
     expect(m.fields.accountName).toBe('company')
     expect(m.fields.city).toBe('city')
@@ -67,7 +68,7 @@ describe('correspondance', () => {
     expect(m.fields.source).toBe('favorite_agent')
     expect(m.phones).toEqual(['phone'])
     expect(m.emails).toEqual(['email', 'email2'])
-    expect(isMappingValid(m)).toBe(true)
+    expect(isMappingValid(m)).toBe(false) // une colonne « name » seule ne suffit plus
   })
 
   it('détecte le modèle d\'import', () => {
@@ -101,49 +102,29 @@ describe('correspondance', () => {
     expect(detectMapping(['Description contact']).fields.description).toBe('Description contact')
   })
 
-  it('signale un contact sans colonne entreprise', () => {
-    const warnings = mappingWarnings(detectMapping(['name', 'phone']))
-    expect(warnings.join(' ')).toContain('sans compte')
-  })
-
-  it('découpe un nom complet : premier mot = prénom', () => {
-    expect(splitFullName('Manitra Andriamitondra')).toEqual({ firstName: 'Manitra', lastName: 'Andriamitondra' })
-    expect(splitFullName('Jean Paul Durand')).toEqual({ firstName: 'Jean', lastName: 'Paul Durand' })
-  })
-
-  it('rejette un nom complet d\'un seul mot', () => {
-    const m: Mapping = { fields: { fullName: 'name' }, phones: ['phone'], emails: [] }
-    const [row] = planImport([{ name: 'Awa', phone: '+2250700000040' }], { ...opts, mapping: m })
-    expect(row.status).toBe('error')
-  })
-
-  it('utilise un nom complet à la place des colonnes prénom et nom', () => {
-    const m: Mapping = { fields: { fullName: 'name', accountName: 'company' }, phones: ['phone'], emails: ['email'] }
-    const [row] = planImport([{ name: 'Manitra Andriamitondra', phone: '+2250700000041', email: 'm@exemple.com', company: 'Acme' }], { ...opts, mapping: m })
-    expect(row.status).toBe('ready')
-    expect(row.contact?.firstName).toBe('Manitra')
-    expect(row.contact?.lastName).toBe('Andriamitondra')
-    expect(row.contact?.account?.name).toBe('Acme')
+  it('signale l\'absence de colonne téléphone', () => {
+    const warnings = mappingWarnings(detectMapping(['Prénom', 'Nom', 'Entreprise']))
+    expect(warnings.join(' ')).toContain('Téléphone')
   })
 })
 
 describe('planImport : fuseau horaire selon le pays de la personne', () => {
-  const tzMapping: Mapping = { fields: { firstName: 'Prénom', lastName: 'Nom', country: 'Pays' }, phones: ['Téléphone'], emails: [] }
+  const tzMapping: Mapping = { fields: { firstName: 'Prénom', lastName: 'Nom', country: 'Pays', accountName: 'Entreprise', source: 'Source' }, phones: ['Téléphone'], emails: [] }
 
   it('Madagascar donne le fuseau de Madagascar, même avec un numéro français', () => {
-    const [row] = planImport([{ Prénom: 'Awa', Nom: 'K', Pays: 'Madagascar', Téléphone: '+33 6 12 34 56 78' }], { ...opts, mapping: tzMapping })
+    const [row] = planImport([{ Prénom: 'Awa', Nom: 'K', Pays: 'Madagascar', Entreprise: 'Acme', Source: 'Salon', Téléphone: '+33 6 12 34 56 78' }], { ...opts, mapping: tzMapping })
     expect(row.contact?.country).toBe('MG')
     expect(row.contact?.timezone).toBe('Indian/Antananarivo')
   })
 
   it('sans pays d\'entreprise, le pays de la personne sert au compte', () => {
-    const m: Mapping = { fields: { firstName: 'Prénom', lastName: 'Nom', country: 'Pays', accountName: 'Entreprise' }, phones: ['Téléphone'], emails: ['Email'] }
-    const [row] = planImport([{ Prénom: 'Awa', Nom: 'K', Pays: 'Madagascar', Entreprise: 'Acme', Téléphone: '+2250700000060', Email: 'a@exemple.com' }], { ...opts, mapping: m })
+    const m: Mapping = { fields: { firstName: 'Prénom', lastName: 'Nom', country: 'Pays', accountName: 'Entreprise', source: 'Source' }, phones: ['Téléphone'], emails: ['Email'] }
+    const [row] = planImport([{ Prénom: 'Awa', Nom: 'K', Pays: 'Madagascar', Entreprise: 'Acme', Source: 'Salon', Téléphone: '+2250700000060', Email: 'a@exemple.com' }], { ...opts, mapping: m })
     expect(row.contact?.account?.country).toBe('MG')
   })
 
   it('Côte d\'Ivoire donne le fuseau d\'Abidjan', () => {
-    const [row] = planImport([{ Prénom: 'Awa', Nom: 'K', Pays: "Côte d'Ivoire", Téléphone: '+33 6 12 34 56 78' }], { ...opts, mapping: tzMapping })
+    const [row] = planImport([{ Prénom: 'Awa', Nom: 'K', Pays: "Côte d'Ivoire", Entreprise: 'Acme', Source: 'Salon', Téléphone: '+33 6 12 34 56 78' }], { ...opts, mapping: tzMapping })
     expect(row.contact?.timezone).toBe('Africa/Abidjan')
   })
 })
@@ -155,10 +136,10 @@ describe('profil LinkedIn', () => {
   })
 
   it('garde une URL LinkedIn valide et ignore une URL d\'un autre site', () => {
-    const m: Mapping = { fields: { firstName: 'Prénom', lastName: 'Nom', linkedinUrl: 'LI' }, phones: ['Téléphone'], emails: [] }
-    const [ok] = planImport([{ Prénom: 'A', Nom: 'B', LI: 'linkedin.com/in/a-b', Téléphone: '+2250700000070' }], { ...opts, mapping: m })
+    const m: Mapping = { fields: { firstName: 'Prénom', lastName: 'Nom', linkedinUrl: 'LI', accountName: 'Entreprise', source: 'Source' }, phones: ['Téléphone'], emails: [] }
+    const [ok] = planImport([{ Prénom: 'A', Nom: 'B', LI: 'linkedin.com/in/a-b', Entreprise: 'Acme', Source: 'Salon', Téléphone: '+2250700000070' }], { ...opts, mapping: m })
     expect(ok.contact?.linkedinUrl).toBe('https://linkedin.com/in/a-b')
-    const [bad] = planImport([{ Prénom: 'A', Nom: 'B', LI: 'https://exemple.com/x', Téléphone: '+2250700000071' }], { ...opts, mapping: m })
+    const [bad] = planImport([{ Prénom: 'A', Nom: 'B', LI: 'https://exemple.com/x', Entreprise: 'Acme', Source: 'Salon', Téléphone: '+2250700000071' }], { ...opts, mapping: m })
     expect(bad.contact?.linkedinUrl).toBeNull()
     expect(bad.status).toBe('warning')
   })
@@ -288,6 +269,16 @@ describe('planImport : plusieurs numéros et emails dans une cellule', () => {
 })
 
 describe('planImport : compte (entreprise)', () => {
+  it('retrouve une plage de headcount transformée en date par Excel', () => {
+    expect(parseHeadcount('Nov-50')).toBe('11-50')
+    expect(parseHeadcount('nov.-50')).toBe('11-50')
+    expect(parseHeadcount('1-Oct')).toBe('1-10')
+    expect(parseHeadcount('11\u201350')).toBe('11-50')
+    expect(parseHeadcount('201-500')).toBe('201-500')
+    expect(parseHeadcount('Plus de 1000')).toBe('Plus de 1000')
+    expect(parseHeadcount('')).toBeNull()
+  })
+
   it('garde la plage de headcount en texte', () => {
     const [row] = planImport([{ ...base, Entreprise: 'Acme', Headcount: '11-50', Téléphone: '+2250700000006' }], opts)
     expect(row.contact?.account?.headcount).toBe('11-50')
@@ -311,10 +302,16 @@ describe('planImport : compte (entreprise)', () => {
     expect(row.messages.join(' ')).toContain('ne sont pas modifiées')
   })
 
-  it('une entreprise vide signale un contact sans compte', () => {
+  it('rejette une ligne sans source', () => {
+    const [row] = planImport([{ ...base, Source: '', Téléphone: '+2250700000013' }], opts)
+    expect(row.status).toBe('error')
+    expect(row.messages.join(' ')).toContain('Source manquante')
+  })
+
+  it('rejette une ligne sans entreprise', () => {
     const [row] = planImport([{ ...base, Entreprise: '', Téléphone: '+2250700000012' }], opts)
-    expect(row.status).toBe('warning')
-    expect(row.messages.join(' ')).toContain('sans compte')
+    expect(row.status).toBe('error')
+    expect(row.messages.join(' ')).toContain('Entreprise manquante')
   })
 
   it('regroupe les lignes d\'une même entreprise en prenant la première valeur non vide', () => {
@@ -344,6 +341,10 @@ describe('modèle d\'import', () => {
     expect(plan[0].contact?.description).toBe('Rencontrée au salon, intéressée par une démo')
     expect(plan[0].contact?.account?.description).toBe('Éditeur de logiciels RH')
     expect(plan.map((r) => r.contact?.priority)).toEqual(['P0', 'P1', 'P2'])
+    expect(plan[0].contact?.account?.headcount).toBe('11-50')
+    expect(plan[0].contact?.linkedinUrl).toContain('linkedin.com/in/awa-kone-exemple')
+    expect(plan[2].contact?.linkedinUrl).toContain('linkedin.com/in/sara-diop-exemple')
+    expect(plan[2].contact?.timezone).toBe('Africa/Dakar')
   })
 })
 

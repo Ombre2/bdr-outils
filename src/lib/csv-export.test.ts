@@ -91,7 +91,7 @@ describe('contactsCsv', () => {
       'Entreprise', 'Site web entreprise', 'Industrie', 'Headcount', 'Pays entreprise', 'Ville entreprise', 'Prénom',
     ])
     expect(row['Industrie']).toBe('Logiciel')
-    expect(row['Headcount']).toBe('11-50')
+    expect(row['Headcount']).toBe('11\u201350') // tiret long : Excel ne le transforme pas en date
     // Format espacé : Excel le garde en texte (sinon 2.61E+11)
     expect(row['Téléphone principal']).toBe('+261 34 00 000 01')
     expect(row['Autres téléphones']).toBe('Bureau : +261 34 00 000 02')

@@ -8,14 +8,13 @@ export const MAX_IMPORT_BYTES = 5 * 1024 * 1024
 
 /** Champs du contact, dans l'ordre d'affichage du mapping. */
 export const CONTACT_FIELDS = [
-  'fullName',
+  'source',
   'firstName',
   'lastName',
   'title',
   'linkedinUrl',
   'status',
   'priority',
-  'source',
   'country',
   'city',
   'timezone',
@@ -37,30 +36,6 @@ export type ContactField = (typeof CONTACT_FIELDS)[number]
 export type AccountField = (typeof ACCOUNT_FIELDS)[number]
 export type MappingField = ContactField | AccountField
 
-export const FIELD_LABELS: Record<MappingField | 'phones' | 'emails', string> = {
-  fullName: 'Nom complet (découpé : 1er mot = prénom)',
-  firstName: 'Prénom',
-  lastName: 'Nom',
-  title: 'Poste',
-  linkedinUrl: 'Profil LinkedIn',
-  status: 'Statut',
-  priority: 'Priorité (P0, P1, P2)',
-  source: 'Source',
-  country: 'Pays (personne)',
-  city: 'Ville (personne)',
-  timezone: 'Fuseau horaire',
-  description: 'Description (personne)',
-  accountName: 'Entreprise (nom du compte)',
-  website: 'Site web',
-  industry: 'Industrie',
-  headcount: 'Headcount (ex. 11-50)',
-  accountCountry: 'Pays (entreprise)',
-  accountCity: 'Ville (entreprise)',
-  accountDescription: 'Description (entreprise)',
-  phones: 'Téléphones (une ou plusieurs colonnes)',
-  emails: 'Emails (une ou plusieurs colonnes)',
-}
-
 /** Aide affichée sous « Format attendu » : en-têtes reconnus automatiquement et règles de chaque champ. */
 export interface FieldHelp {
   name: string
@@ -70,21 +45,16 @@ export interface FieldHelp {
 }
 
 export const IMPORT_FIELD_HELP: Record<MappingField | 'phones' | 'emails', FieldHelp> = {
-  fullName: {
-    name: 'Nom complet',
-    headers: 'Nom complet, Nom prénom, Name, Full name',
-    rules: 'À la place de Prénom + Nom. Le premier mot devient le prénom, le reste le nom. Un seul mot : ligne rejetée.',
-  },
   firstName: {
     name: 'Prénom',
     headers: 'Prénom, First name, Given name',
-    rules: 'Obligatoire (sauf si une colonne Nom complet est utilisée). 80 caractères maximum.',
+    rules: 'Obligatoire. 80 caractères maximum.',
     required: true,
   },
   lastName: {
     name: 'Nom',
     headers: 'Nom, Last name, Family name, Surname',
-    rules: 'Obligatoire (sauf si une colonne Nom complet est utilisée). 80 caractères maximum.',
+    rules: 'Obligatoire. 80 caractères maximum.',
     required: true,
   },
   phones: {
@@ -125,7 +95,8 @@ export const IMPORT_FIELD_HELP: Record<MappingField | 'phones' | 'emails', Field
   source: {
     name: 'Source',
     headers: 'Source, Agent, Favorite agent',
-    rules: 'Origine du contact (ex. Salon 2026). Ne se modifie plus après l’import. 120 caractères maximum.',
+    rules: 'Obligatoire : vide, la ligne est rejetée. Origine du contact (ex. Salon 2026), sert à filtrer les contacts. Ne se modifie plus après l’import. 120 caractères maximum.',
+    required: true,
   },
   country: {
     name: 'Pays (personne)',
@@ -152,7 +123,8 @@ export const IMPORT_FIELD_HELP: Record<MappingField | 'phones' | 'emails', Field
     name: 'Entreprise',
     headers: 'Entreprise, Société, Compte, Company, Organisation',
     rules:
-      'Crée le compte s’il n’existe pas encore (même nom, sans tenir compte des majuscules et accents). Un compte existant est rattaché au contact, sans être modifié. Vide : contact sans compte.',
+      'Obligatoire : vide, la ligne est rejetée. Crée le compte s’il n’existe pas encore (même nom, sans tenir compte des majuscules et accents). Un compte existant est rattaché au contact, sans être modifié. 120 caractères maximum.',
+    required: true,
   },
   website: {
     name: 'Site web',
@@ -195,15 +167,15 @@ export interface Mapping {
 
 export const EMPTY_MAPPING: Mapping = { fields: {}, phones: [], emails: [] }
 
-/** Nom obligatoire : soit un nom complet, soit prénom ET nom. */
+/** Colonnes obligatoires : prénom, nom, entreprise et source. */
 export function isMappingValid(mapping: Mapping): boolean {
-  return Boolean(mapping.fields.fullName || (mapping.fields.firstName && mapping.fields.lastName))
+  const { firstName, lastName, accountName, source } = mapping.fields
+  return Boolean(firstName && lastName && accountName && source)
 }
 
 /** Avertissements affichés avant l'import (ne bloquent pas). */
 export function mappingWarnings(mapping: Mapping): string[] {
   const warnings: string[] = []
-  if (!mapping.fields.accountName) warnings.push('Aucune colonne Entreprise : les contacts seront créés sans compte.')
   if (mapping.phones.length === 0) {
     warnings.push('Aucune colonne Téléphone : toutes les lignes seront rejetées (un numéro est obligatoire).')
   }
@@ -212,7 +184,6 @@ export function mappingWarnings(mapping: Mapping): string[] {
 
 // Reconnaissance automatique des en-têtes, après normalisation (minuscules, sans accents, _ et - remplacés par des espaces)
 const HEADER_RULES: { target: MappingField; re: RegExp }[] = [
-  { target: 'fullName', re: /^(name|nom complet|full name|nom et prenom|nom prenom)$/ },
   { target: 'firstName', re: /^(prenom|first name|given name)$/ },
   { target: 'lastName', re: /^(nom|last name|family name|surname)$/ },
   { target: 'title', re: /^(title|poste|titre|job title|fonction)$/ },
@@ -239,6 +210,27 @@ const HEADER_RULES: { target: MappingField; re: RegExp }[] = [
 const EMAIL_HEADER = /^(e ?mail|mail|courriel)( ?\d+)?$/
 const PHONE_HEADER = /(phone|tel|telephone|mobile|portable|gsm)/
 
+// Mois tels qu'Excel les affiche (anglais et français, sans accents ni point)
+const MONTHS: Record<string, number> = {
+  jan: 1, janv: 1, feb: 2, fev: 2, fevr: 2, mar: 3, mars: 3, apr: 4, avr: 4, may: 5, mai: 5, jun: 6, juin: 6,
+  jul: 7, juil: 7, aug: 8, aou: 8, aout: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12,
+}
+
+/**
+ * Headcount en plage « 11-50 ». Excel transforme une plage en date (« 11-50 » devient « Nov-50 »,
+ * « 1-10 » devient « 1-Oct ») : on retrouve la plage d'origine. Les tirets longs deviennent « - ».
+ */
+export function parseHeadcount(raw: string): string | null {
+  const value = cleanText(raw.replace(/[\u2013\u2014]/g, '-'), 40)
+  if (!value) return null
+  const key = normalizeText(value).replace(/\./g, '').replace(/\s+/g, '')
+  const monthFirst = /^([a-z]{3,5})-(\d{1,4})$/.exec(key)
+  if (monthFirst && MONTHS[monthFirst[1]]) return `${MONTHS[monthFirst[1]]}-${Number(monthFirst[2])}`
+  const monthLast = /^(\d{1,4})-([a-z]{3,5})$/.exec(key)
+  if (monthLast && MONTHS[monthLast[2]]) return `${Number(monthLast[1])}-${MONTHS[monthLast[2]]}`
+  return value
+}
+
 /** Priorité saisie librement : « P0 », « p 1 », « 2 »… null si inconnue. */
 export function parsePriority(raw: string): ContactPriority | null {
   const match = /^p?\s*([012])$/.exec(normalizeText(raw).trim())
@@ -261,9 +253,6 @@ export function detectMapping(headers: string[]): Mapping {
   for (const rule of HEADER_RULES) {
     const match = headers.find((h) => !used.has(h) && rule.re.test(headerKey(h)))
     if (!match) continue
-    // Un nom complet remplace prénom/nom séparés
-    if (rule.target === 'fullName' && mapping.fields.firstName) continue
-    if ((rule.target === 'firstName' || rule.target === 'lastName') && mapping.fields.fullName) continue
     mapping.fields[rule.target] = match
     used.add(match)
   }
@@ -311,13 +300,6 @@ export function resolveCountry(value: string): string | null {
   if (/^[A-Za-z]{2}$/.test(v) && countryByCode(v.toUpperCase())) return v.toUpperCase()
   const n = normalizeText(v)
   return COUNTRIES.find((c) => normalizeText(c.name) === n)?.code ?? null
-}
-
-/** Nom complet : le premier mot est le prénom, le reste le nom. */
-export function splitFullName(value: string): { firstName: string; lastName: string } {
-  const parts = value.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return { firstName: '', lastName: '' }
-  return { firstName: parts[0], lastName: parts.slice(1).join(' ') }
 }
 
 export type RowStatus = 'ready' | 'warning' | 'error' | 'duplicate'
@@ -385,24 +367,21 @@ export function planImport(rows: Record<string, string>[], options: PlanOptions)
     const info: string[] = [] // remarques qui ne rendent pas la ligne « corrigée »
     const get = (field: MappingField): string => (mapping.fields[field] ? (raw[mapping.fields[field]!] ?? '') : '')
 
-    // Nom : colonne « nom complet » découpée, ou prénom et nom séparés
-    let firstName: string | null
-    let lastName: string | null
-    if (mapping.fields.fullName) {
-      const split = splitFullName(get('fullName'))
-      firstName = cleanText(split.firstName, 80)
-      lastName = cleanText(split.lastName, 80)
-      if (!firstName || !lastName) {
-        plan.push({ line, status: 'error', messages: ['Nom complet d\'un seul mot : prénom et nom requis.'] })
-        return
-      }
-    } else {
-      firstName = cleanText(get('firstName'), 80)
-      lastName = cleanText(get('lastName'), 80)
-      if (!firstName || !lastName) {
-        plan.push({ line, status: 'error', messages: ['Prénom ou nom manquant.'] })
-        return
-      }
+    const firstName = cleanText(get('firstName'), 80)
+    const lastName = cleanText(get('lastName'), 80)
+    if (!firstName || !lastName) {
+      plan.push({ line, status: 'error', messages: ['Prénom ou nom manquant.'] })
+      return
+    }
+    const accountName = cleanText(get('accountName'), 120)
+    if (!accountName) {
+      plan.push({ line, status: 'error', messages: ['Entreprise manquante : contact non importé.'] })
+      return
+    }
+    const source = cleanText(get('source'), 120)
+    if (!source) {
+      plan.push({ line, status: 'error', messages: ['Source manquante : contact non importé.'] })
+      return
     }
 
     // Pays de la personne : sert aussi de repli pour les numéros
@@ -492,36 +471,30 @@ export function planImport(rows: Record<string, string>[], options: PlanOptions)
     if (!timezone && country) timezone = countryByCode(country)?.timezone ?? null
 
     // Compte (entreprise) : informations normalisées
-    let account: PlannedAccount | null = null
-    const accountName = cleanText(get('accountName'), 120)
-    if (accountName) {
-      const key = normalizeText(accountName)
-      const rawWebsite = get('website').trim()
-      const website = safeHttpsUrl(rawWebsite)
-      if (rawWebsite && !website) messages.push(`Site web « ${rawWebsite} » invalide : ignoré.`)
+    const key = normalizeText(accountName)
+    const rawWebsite = get('website').trim()
+    const website = safeHttpsUrl(rawWebsite)
+    if (rawWebsite && !website) messages.push(`Site web « ${rawWebsite} » invalide : ignoré.`)
 
-      const rawAccountCountry = get('accountCountry').trim()
-      let accountCountry: string | null = null
-      if (rawAccountCountry) {
-        accountCountry = resolveCountry(rawAccountCountry)
-        if (!accountCountry) messages.push(`Pays de l'entreprise « ${rawAccountCountry} » non reconnu : champ laissé vide.`)
-      }
-
-      account = {
-        key,
-        name: accountName,
-        website,
-        industry: cleanText(get('industry'), 100),
-        headcount: cleanText(get('headcount'), 40),
-        // Sans pays d'entreprise, on reprend le pays de la personne (même entreprise, même pays dans la plupart des cas)
-        country: accountCountry ?? country,
-        city: cleanText(get('accountCity'), 80),
-        description: cleanText(get('accountDescription'), 2000),
-      }
-      if (options.existingAccountKeys.has(key)) info.push(EXISTING_ACCOUNT_MESSAGE)
-    } else if (mapping.fields.accountName) {
-      messages.push('Entreprise vide : contact créé sans compte.')
+    const rawAccountCountry = get('accountCountry').trim()
+    let accountCountry: string | null = null
+    if (rawAccountCountry) {
+      accountCountry = resolveCountry(rawAccountCountry)
+      if (!accountCountry) messages.push(`Pays de l'entreprise « ${rawAccountCountry} » non reconnu : champ laissé vide.`)
     }
+
+    const account: PlannedAccount = {
+      key,
+      name: accountName,
+      website,
+      industry: cleanText(get('industry'), 100),
+      headcount: parseHeadcount(get('headcount')),
+      // Sans pays d'entreprise, on reprend le pays de la personne (même entreprise, même pays dans la plupart des cas)
+      country: accountCountry ?? country,
+      city: cleanText(get('accountCity'), 80),
+      description: cleanText(get('accountDescription'), 2000),
+    }
+    if (options.existingAccountKeys.has(key)) info.push(EXISTING_ACCOUNT_MESSAGE)
 
     // Doublon : un email OU un téléphone déjà connu (en base ou plus haut dans le fichier)
     const duplicateReasons: string[] = []
@@ -541,7 +514,7 @@ export function planImport(rows: Record<string, string>[], options: PlanOptions)
       linkedinUrl,
       emails,
       description: cleanText(get('description'), 2000),
-      source: cleanText(get('source'), 120),
+      source,
       status,
       priority,
       country,

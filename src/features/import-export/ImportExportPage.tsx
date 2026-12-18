@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
+import { Loader2, X } from 'lucide-react'
 import Papa from 'papaparse'
 import { saveAs } from 'file-saver'
 import { toast } from 'sonner'
@@ -13,7 +13,6 @@ import { useDirectory } from '@/features/directory/DirectoryProvider'
 import {
   ACCOUNT_FIELDS,
   CONTACT_FIELDS,
-  FIELD_LABELS,
   IMPORT_FIELD_HELP,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_ROWS,
@@ -54,26 +53,29 @@ export function ImportExportPage() {
   }
   return (
     <section className="space-y-5">
-      <header>
-        <h1 className="text-lg font-semibold tracking-tight">Import / Export</h1>
-        <p className="text-sm text-muted-foreground">Fichiers CSV. Les données sont nettoyées avant toute écriture.</p>
-      </header>
+      {/* En-tête fixe au défilement (le fond masque le contenu qui passe dessous) */}
+      <div className="sticky top-0 z-20 -mx-4 -mt-4 space-y-3 border-b border-border bg-background px-4 pt-4 pb-3 md:-mx-6 md:-mt-5 md:px-6 md:pt-5">
+        <header>
+          <h1 className="text-lg font-semibold tracking-tight">Import / Export</h1>
+          <p className="text-sm text-muted-foreground">Fichiers CSV. Les données sont nettoyées avant toute écriture.</p>
+        </header>
 
-      <div className="inline-flex rounded-md border border-border p-0.5" role="tablist">
-        {(['import', 'export'] as Tab[]).map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={cn(
-              'rounded-sm px-3 py-1 text-sm text-muted-foreground hover:text-foreground',
-              tab === t && 'bg-accent font-medium text-foreground',
-            )}
-          >
-            {t === 'import' ? 'Importer' : 'Exporter'}
-          </button>
-        ))}
+        <div className="inline-flex rounded-md border border-border p-0.5" role="tablist">
+          {(['import', 'export'] as Tab[]).map((t) => (
+            <button
+              key={t}
+              role="tab"
+              aria-selected={tab === t}
+              onClick={() => setTab(t)}
+              className={cn(
+                'rounded-sm px-3 py-1 text-sm text-muted-foreground hover:text-foreground',
+                tab === t && 'bg-accent font-medium text-foreground',
+              )}
+            >
+              {t === 'import' ? 'Importer' : 'Exporter'}
+            </button>
+          ))}
+        </div>
       </div>
 
       {tab === 'import' ? <ImportPanel /> : <ExportPanel />}
@@ -129,7 +131,6 @@ function ImportPanel() {
   const [rows, setRows] = useState<Record<string, string>[]>([])
   const [fileName, setFileName] = useState('')
   const [mapping, setMapping] = useState<Mapping>({ fields: {}, phones: [], emails: [] })
-  const [showManual, setShowManual] = useState(false)
   const [defaultCountry, setDefaultCountry] = useState('MG')
   const [plan, setPlan] = useState<PlannedRow[]>([])
   const [createAccounts, setCreateAccounts] = useState(true)
@@ -165,7 +166,6 @@ function ImportPanel() {
         setHeaders(fields)
         setRows(res.data)
         setMapping(detectMapping(fields)) // correspondance pré-remplie, modifiable à la main
-        setShowManual(false)
         setStep('mapping')
       },
       error: () => toast.error('Lecture du fichier impossible.'),
@@ -267,7 +267,7 @@ function ImportPanel() {
           </div>
           {/* Grand écran : contact et entreprise côte à côte */}
           <div className="grid items-start gap-4 xl:grid-cols-2">
-          <FieldHelpTable title="Contact" fields={['firstName', 'lastName', 'fullName', 'phones', 'emails', ...CONTACT_FIELDS.filter((f) => !['fullName', 'firstName', 'lastName'].includes(f))]} />
+          <FieldHelpTable title="Contact" fields={[...CONTACT_FIELDS.slice(0, 3), 'phones', 'emails', ...CONTACT_FIELDS.slice(3)]} />
           <FieldHelpTable title="Entreprise (compte)" fields={[...ACCOUNT_FIELDS]} />
           </div>
           <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
@@ -283,144 +283,128 @@ function ImportPanel() {
   }
 
   if (step === 'mapping') {
+    // Première valeur non vide de la colonne, pour reconnaître son contenu
     const sample = (header: string | undefined): string => {
       if (!header) return ''
-      const value = rows[0]?.[header]
-      return value ? `ex. « ${value.length > 40 ? `${value.slice(0, 40)}…` : value} »` : ''
+      const value = rows.find((r) => r[header]?.trim())?.[header]?.trim() ?? ''
+      return value.length > 40 ? `${value.slice(0, 40)}…` : value
     }
-    const selectFor = (field: MappingField) => (
-      <label key={field} className="space-y-1.5">
-        <span className="text-xs text-muted-foreground">{FIELD_LABELS[field]}</span>
-        <FormSelect
-          value={mapping.fields[field] ?? ''}
-          onValueChange={(v) => setMapping((m) => ({ ...m, fields: { ...m.fields, [field]: v || undefined } }))}
-          options={headers.map((h) => ({ value: h, label: h }))}
-          emptyLabel="— ne pas importer —"
-          ariaLabel={FIELD_LABELS[field]}
-        />
-        <span className="block h-4 truncate text-xs text-muted-foreground">{sample(mapping.fields[field])}</span>
-      </label>
-    )
-    const columnsCheckboxes = (key: 'phones' | 'emails') => (
-      <fieldset className="space-y-2">
-        <legend className="text-xs text-muted-foreground">{FIELD_LABELS[key]}</legend>
-        <div className="flex flex-wrap gap-3">
-          {headers.map((h) => (
-            <label key={h} className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={mapping[key].includes(h)}
-                onCheckedChange={(checked) =>
-                  setMapping((m) => ({
-                    ...m,
-                    [key]: checked ? [...m[key], h] : m[key].filter((x) => x !== h),
-                  }))
-                }
-              />
-              {h}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-    )
-
-    // Résumé de la correspondance détectée
+    const headerOptions = headers.map((h) => ({ value: h, label: h }))
     const used = new Set<string>([
       ...Object.values(mapping.fields).filter((v): v is string => !!v),
       ...mapping.phones,
       ...mapping.emails,
     ])
     const ignored = headers.filter((h) => !used.has(h))
-    const summary: [string, string | undefined][] = [
-      ['Nom complet (découpé)', mapping.fields.fullName],
-      ['Prénom', mapping.fields.firstName],
-      ['Nom', mapping.fields.lastName],
-      ['Emails', mapping.emails.join(', ') || undefined],
-      ['Téléphones', mapping.phones.join(', ') || undefined],
-      ['Poste', mapping.fields.title],
-      ['Statut', mapping.fields.status],
-      ['Source', mapping.fields.source],
-      ['Description (contact)', mapping.fields.description],
-      ['Entreprise', mapping.fields.accountName],
-      ['Site web', mapping.fields.website],
-      ['Industrie', mapping.fields.industry],
-      ['Headcount', mapping.fields.headcount],
-      ['Pays (entreprise)', mapping.fields.accountCountry],
-      ['Ville (entreprise)', mapping.fields.accountCity],
-      ['Description (entreprise)', mapping.fields.accountDescription],
-    ]
     const warnings = mappingWarnings(mapping)
+    const valid = isMappingValid(mapping)
+
+    const fieldName = (key: MappingField | 'phones' | 'emails') => (
+      <TableCell className="whitespace-normal align-top font-medium">
+        {IMPORT_FIELD_HELP[key].name}
+        {IMPORT_FIELD_HELP[key].required && <span className="text-destructive"> *</span>}
+      </TableCell>
+    )
+    const fieldRow = (field: MappingField) => (
+      <TableRow key={field}>
+        {fieldName(field)}
+        <TableCell className="align-top">
+          <FormSelect
+            value={mapping.fields[field] ?? ''}
+            onValueChange={(v) => setMapping((m) => ({ ...m, fields: { ...m.fields, [field]: v || undefined } }))}
+            options={headerOptions}
+            emptyLabel="— ne pas importer —"
+            ariaLabel={`Colonne du fichier pour ${IMPORT_FIELD_HELP[field].name}`}
+          />
+        </TableCell>
+        <TableCell className="truncate align-top text-muted-foreground">{sample(mapping.fields[field])}</TableCell>
+      </TableRow>
+    )
+    // Téléphones et emails : plusieurs colonnes possibles
+    const columnsRow = (key: 'phones' | 'emails') => {
+      const available = headerOptions.filter((o) => !mapping[key].includes(o.value))
+      return (
+        <TableRow key={key}>
+          {fieldName(key)}
+          <TableCell className="space-y-1.5 whitespace-normal align-top">
+            {mapping[key].length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {mapping[key].map((h) => (
+                  <Badge key={h} variant="secondary" className="gap-1 font-normal">
+                    {h}
+                    <button
+                      type="button"
+                      className="cursor-pointer rounded-sm opacity-70 hover:opacity-100"
+                      aria-label={`Retirer la colonne ${h}`}
+                      onClick={() => setMapping((m) => ({ ...m, [key]: m[key].filter((x) => x !== h) }))}
+                    >
+                      <X className="size-3" aria-hidden />
+                    </button>
+                  </Badge>
+                ))}
+              </div>
+            )}
+            {available.length > 0 && (
+              <FormSelect
+                value=""
+                onValueChange={(v) => v && setMapping((m) => ({ ...m, [key]: [...m[key], v] }))}
+                options={available}
+                placeholder={mapping[key].length > 0 ? '+ Ajouter une colonne' : '— ne pas importer —'}
+                ariaLabel={`Ajouter une colonne pour ${IMPORT_FIELD_HELP[key].name}`}
+              />
+            )}
+          </TableCell>
+          <TableCell className="truncate align-top text-muted-foreground">
+            {mapping[key].map(sample).filter(Boolean).join(' · ')}
+          </TableCell>
+        </TableRow>
+      )
+    }
+    const mappingTable = (title: string, body: ReactNode) => (
+      <div className="space-y-1.5">
+        <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</h3>
+        <div className="rounded-md border">
+          <Table className="table-fixed">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-[30%]">Champ BDR Outils</TableHead>
+                <TableHead className="w-[38%]">Colonne du fichier</TableHead>
+                <TableHead>Exemple</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>{body}</TableBody>
+          </Table>
+        </div>
+      </div>
+    )
 
     return (
       <div className="space-y-6">
         <p className="text-sm text-muted-foreground">
-          {fileName} · {rows.length} ligne(s).{' '}
-          {showManual
-            ? 'Correspondance manuelle : associez chaque champ à une colonne.'
-            : 'Correspondance détectée automatiquement à partir des en-têtes.'}
+          {fileName} · {rows.length} ligne(s). Correspondance détectée à partir des en-têtes : vérifiez-la et corrigez-la si besoin.
+          <span className="text-destructive"> *</span> : obligatoire.
         </p>
 
-        {!showManual && (
-          <div className="max-w-xl space-y-4">
-            <div className="rounded-md border border-border px-4">
-              {summary.map(([label, value]) => (
-                <div key={label} className="flex items-center justify-between gap-4 border-b border-border py-2 text-sm last:border-0">
-                  <span className="text-muted-foreground">{label}</span>
-                  <span className={value ? 'font-medium' : 'text-muted-foreground'}>{value ?? '— non détecté —'}</span>
-                </div>
-              ))}
-            </div>
+        <div className="grid items-start gap-4 xl:grid-cols-2">
+          {mappingTable(
+            'Contact',
+            <>
+              {CONTACT_FIELDS.slice(0, 3).map(fieldRow)}
+              {columnsRow('phones')}
+              {columnsRow('emails')}
+              {CONTACT_FIELDS.slice(3).map(fieldRow)}
+            </>,
+          )}
+          {mappingTable('Entreprise (compte)', ACCOUNT_FIELDS.map(fieldRow))}
+        </div>
 
-            {ignored.length > 0 && (
-              <p className="text-xs text-muted-foreground">Colonnes ignorées : {ignored.join(', ')}</p>
-            )}
+        {ignored.length > 0 && <p className="text-xs text-muted-foreground">Colonnes du fichier non importées : {ignored.join(', ')}</p>}
 
-            {warnings.map((w) => (
-              <p key={w} className="text-sm text-amber-700 dark:text-amber-400">
-                {w}
-              </p>
-            ))}
-
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={reset}>
-                Annuler
-              </Button>
-              <Button variant="outline" onClick={() => setShowManual(true)}>
-                Modifier la correspondance
-              </Button>
-              <Button onClick={runPlan} disabled={!isMappingValid(mapping)}>
-                Vérifier les données
-              </Button>
-            </div>
-            {!isMappingValid(mapping) && (
-              <p className="text-xs text-destructive">Aucune colonne de nom reconnue : utilisez « Modifier la correspondance ».</p>
-            )}
-          </div>
-        )}
-
-        {showManual && (
-          <div className="space-y-6">
-            <div className="space-y-3">
-              <h2 className="text-sm font-medium">Contact</h2>
-              <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">{CONTACT_FIELDS.map(selectFor)}</div>
-              {columnsCheckboxes('emails')}
-              {columnsCheckboxes('phones')}
-            </div>
-
-            <div className="space-y-3">
-              <h2 className="text-sm font-medium">Compte (entreprise)</h2>
-              <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">{ACCOUNT_FIELDS.map(selectFor)}</div>
-            </div>
-
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={() => setShowManual(false)}>
-                Retour à la correspondance détectée
-              </Button>
-              <Button onClick={runPlan} disabled={!isMappingValid(mapping)}>
-                Vérifier les données
-              </Button>
-            </div>
-          </div>
-        )}
+        {warnings.map((w) => (
+          <p key={w} className="text-sm text-amber-700 dark:text-amber-400">
+            {w}
+          </p>
+        ))}
 
         <label className="block max-w-xs space-y-1.5">
           <span className="text-xs text-muted-foreground">Pays par défaut (numéros sans indicatif)</span>
@@ -431,6 +415,21 @@ function ImportPanel() {
             ariaLabel="Pays par défaut"
           />
         </label>
+
+        {/* Boutons fixes en bas de l'écran au défilement */}
+        <div className="sticky bottom-0 z-20 -mx-4 space-y-2 border-t border-border bg-background px-4 py-3 md:-mx-6 md:px-6">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={reset}>
+              Annuler
+            </Button>
+            <Button onClick={runPlan} disabled={!valid}>
+              Vérifier les données
+            </Button>
+          </div>
+          {!valid && (
+            <p className="text-xs text-destructive">Choisissez une colonne pour Source, Prénom, Nom et Entreprise.</p>
+          )}
+        </div>
       </div>
     )
   }
