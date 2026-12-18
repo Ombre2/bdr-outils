@@ -91,6 +91,7 @@ node node_modules/firebase-tools/lib/bin/firebase.js deploy --only firestore:rul
 ## 9. Interface
 
 - Menu : trois groupes, dans cet ordre. « Aujourd'hui » (Ma Journée, Rendez-vous), « Prospection » (Historique, Contacts, Comptes, Cadences), « Outils » (Tableau de bord, Import / Export). Voir `NAV_GROUPS` dans `AppShell.tsx`.
+- Admin : « Ma Journée » et « Import / Export » sont masqués (menu et URL), il arrive sur le Tableau de bord. Pour lui rendre Ma Journée : `ADMIN_SEES_TODAY = true` dans `src/app/admin-access.ts`.
 - La fiche contact (`ContactDetailPage.tsx`) est l'écran central : éviter d'ajouter des modales quand une action peut tenir dans la carte.
 - Vérifier le rendu dans le navigateur (`npm run dev`) pour tout changement visuel. Dire clairement ce qui n'a pas été testé.
 

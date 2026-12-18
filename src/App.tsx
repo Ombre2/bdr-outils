@@ -4,7 +4,9 @@ import { AppShell } from '@/components/layout/AppShell'
 import { Toaster } from '@/components/ui/sonner'
 import { AccountDetailPage } from '@/features/accounts/AccountDetailPage'
 import { AccountsPage } from '@/features/accounts/AccountsPage'
-import { AuthProvider } from '@/features/auth/AuthProvider'
+import type { ReactNode } from 'react'
+import { ADMIN_SEES_TODAY, homePath } from '@/app/admin-access'
+import { AuthProvider, useAuth } from '@/features/auth/AuthProvider'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { ContactDetailPage } from '@/features/contacts/ContactDetailPage'
 import { CadencesPage } from '@/features/cadences/CadencesPage'
@@ -16,6 +18,17 @@ import { TodayPage } from '@/features/today/TodayPage'
 import { MeetingsPage } from '@/features/meetings/MeetingsPage'
 import { InvitationsProvider } from '@/features/meetings/InvitationsProvider'
 import { CallHistoryPage } from '@/features/calls/CallHistoryPage'
+
+function Home() {
+  const { isAdmin } = useAuth()
+  return <Navigate to={homePath(isAdmin)} replace />
+}
+
+// Écran masqué à l'admin : un lien direct le renvoie vers son accueil
+function NotForAdmin({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+  const { isAdmin } = useAuth()
+  return isAdmin && hidden ? <Navigate to={homePath(isAdmin)} replace /> : <>{children}</>
+}
 
 export default function App() {
   return (
@@ -34,8 +47,8 @@ export default function App() {
               </RequireAuth>
             }
           >
-            <Route index element={<Navigate to="/today" replace />} />
-            <Route path="today" element={<TodayPage />} />
+            <Route index element={<Home />} />
+            <Route path="today" element={<NotForAdmin hidden={!ADMIN_SEES_TODAY}><TodayPage /></NotForAdmin>} />
             <Route path="meetings" element={<MeetingsPage />} />
             <Route path="calls" element={<CallHistoryPage />} />
             <Route path="contacts" element={<ContactsPage />} />
@@ -44,7 +57,7 @@ export default function App() {
             <Route path="accounts/:id" element={<AccountDetailPage />} />
             <Route path="cadences" element={<CadencesPage />} />
             <Route path="dashboard" element={<DashboardPage />} />
-            <Route path="import-export" element={<ImportExportPage />} />
+            <Route path="import-export" element={<NotForAdmin hidden><ImportExportPage /></NotForAdmin>} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

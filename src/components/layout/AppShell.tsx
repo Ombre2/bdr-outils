@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { BarChart3, Building2, CalendarCheck, CalendarClock, FileSpreadsheet, History, LogOut, Menu, Monitor, Moon, PanelLeftClose, PanelLeftOpen, Repeat, Search, Sun, UserRound, X } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import { NavLink, Outlet } from 'react-router'
+import { ADMIN_SEES_TODAY } from '@/app/admin-access'
 import { Button } from '@/components/ui/button'
 import { useAuth } from '@/features/auth/AuthProvider'
 import { useInvitations } from '@/features/meetings/InvitationsProvider'
@@ -13,7 +14,7 @@ const NAV_GROUPS = [
   {
     title: 'Aujourd’hui',
     items: [
-      { to: '/today', label: 'Ma Journée', icon: CalendarCheck },
+      { to: '/today', label: 'Ma Journée', icon: CalendarCheck, hiddenForAdmin: !ADMIN_SEES_TODAY },
       { to: '/meetings', label: 'Rendez-vous', icon: CalendarClock },
     ],
   },
@@ -30,7 +31,7 @@ const NAV_GROUPS = [
     title: 'Outils',
     items: [
       { to: '/dashboard', label: 'Tableau de bord', icon: BarChart3 },
-      { to: '/import-export', label: 'Import / Export', icon: FileSpreadsheet },
+      { to: '/import-export', label: 'Import / Export', icon: FileSpreadsheet, hiddenForAdmin: true },
     ],
   },
 ]
@@ -49,7 +50,7 @@ interface SidebarProps {
 }
 
 function Sidebar({ collapsed, onToggleCollapse, onNavigate }: SidebarProps) {
-  const { logout, user } = useAuth()
+  const { logout, user, isAdmin } = useAuth()
   const { pending } = useInvitations()
   const { theme, setTheme } = useTheme()
   const currentTheme = THEME_CYCLE[(theme as keyof typeof THEME_CYCLE) ?? 'system'] ?? THEME_CYCLE.system
@@ -87,7 +88,7 @@ function Sidebar({ collapsed, onToggleCollapse, onNavigate }: SidebarProps) {
             ) : (
               <p className={cn('px-2.5 pb-1 text-xs text-muted-foreground', index > 0 ? 'mt-4' : 'mt-1')}>{title}</p>
             )}
-            {items.map(({ to, label, icon: Icon }) => {
+            {items.filter((item) => !(isAdmin && item.hiddenForAdmin)).map(({ to, label, icon: Icon }) => {
               // Rendez-vous : nombre d'invitations à envoyer, pour ne pas les oublier
               const count = to === '/meetings' ? pending.length : 0
               const fullLabel = count > 0 ? `${label} (${count} invitation${count > 1 ? 's' : ''} à envoyer)` : label
